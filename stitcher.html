@@ -47,13 +47,13 @@
       padding-bottom: env(safe-area-inset-bottom);
     }
 
-    /* --- Top Stepper Bar --- */
+    /* --- Top Stepper Bar (7 Steps) --- */
     .topbar {
       flex: 0 0 48px;
       display: flex;
       align-items: center;
-      gap: 6px;
-      padding: 0 8px;
+      gap: 5px;
+      padding: 0 6px;
       background: var(--panel);
       border-bottom: 1px solid var(--border);
       z-index: 20;
@@ -62,8 +62,9 @@
     .stepper {
       flex: 1;
       display: grid;
-      grid-template-columns: repeat(6, 1fr);
-      gap: 4px;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 3px;
+      min-width: 0;
     }
 
     .step-btn {
@@ -80,12 +81,13 @@
       justify-content: center;
       line-height: 1.05;
       cursor: pointer;
-      padding: 0 2px;
+      padding: 0 1px;
+      min-width: 0;
       transition: background 0.15s, border-color 0.15s, color 0.15s;
     }
 
     .step-btn span.lbl {
-      font-size: 9px;
+      font-size: 8.5px;
       font-weight: 500;
       opacity: 0.85;
       white-space: nowrap;
@@ -100,20 +102,20 @@
 
     .err-badge {
       flex: 0 0 auto;
-      min-width: 40px;
+      min-width: 36px;
       height: 36px;
-      padding: 0 8px;
+      padding: 0 6px;
       border-radius: 8px;
       border: 1px solid var(--border);
       background: var(--panel-2);
       color: var(--muted);
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 700;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 4px;
+      gap: 3px;
     }
 
     .err-badge.has-errors { background: #450a0a; border-color: var(--danger); color: #fecaca; }
@@ -241,6 +243,7 @@
       white-space: nowrap;
     }
     .btn.teal { background: var(--teal); }
+    .btn.indigo { background: var(--accent-2); }
     .btn.secondary { background: var(--panel-2); border-color: var(--border); color: var(--text); }
     .btn.danger { background: #7f1d1d; border-color: #991b1b; color: #fecaca; }
     .btn.sm { min-height: 36px; padding: 0 10px; font-size: 12.5px; border-radius: 8px; }
@@ -362,7 +365,7 @@
     /* --- Step 4 Analysis --- */
     #s4Preview { width: 100%; max-height: 170px; object-fit: contain; border-radius: 10px; background: #000; display: none; }
 
-    /* --- Step 5 & 6 Shared 3D Stage --- */
+    /* --- Steps 5, 6 & 7 Shared 3D Stage --- */
     #stage3D { background: #000; position: relative; overflow: hidden; }
     #photoCanvas {
       position: absolute;
@@ -478,7 +481,7 @@
     .thumb-dot { position: absolute; bottom: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
     .thumb-dot.no { background: #64748b; }
 
-    /* Step 5 & 6 Top Bar */
+    /* Steps 5, 6, 7 Top Bar */
     .pair-row { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
     .pair-row::-webkit-scrollbar { display: none; }
 
@@ -670,7 +673,7 @@
 </head>
 <body>
   <div class="app">
-    <!-- Top Stepper -->
+    <!-- Top Stepper (Steps 1 to 7) -->
     <header class="topbar">
       <nav class="stepper" id="stepNav">
         <button type="button" class="step-btn active" data-step="1">1<span class="lbl">Setup</span></button>
@@ -679,6 +682,7 @@
         <button type="button" class="step-btn" data-step="4" disabled>4<span class="lbl">Depth</span></button>
         <button type="button" class="step-btn" data-step="5" disabled>5<span class="lbl">Align</span></button>
         <button type="button" class="step-btn" data-step="6" disabled>6<span class="lbl">3D View</span></button>
+        <button type="button" class="step-btn" data-step="7" disabled>7<span class="lbl">Smooth</span></button>
       </nav>
       <button type="button" class="err-badge" id="errorBadge" title="Open error log">⚠ <span id="errorCount">0</span></button>
     </header>
@@ -761,7 +765,6 @@
           <button type="button" class="seg-btn" data-s3="map">GPS Map</button>
         </div>
 
-        <!-- 3A: Swipeable Photo Slideshow -->
         <div class="s3-view active" id="s3PhotoView">
           <img id="s3PhotoImg" alt="Selected photo" />
           <div class="s3-photo-hud">
@@ -770,7 +773,6 @@
           </div>
         </div>
 
-        <!-- 3B: 2D EXIF Stitch Preview -->
         <div class="s3-view" id="s3StitchView">
           <canvas class="s3-canvas" id="s3StitchCanvas"></canvas>
           <div class="s3-photo-hud">
@@ -783,7 +785,6 @@
           </div>
         </div>
 
-        <!-- 3C: Interactive Top-Down GPS Map -->
         <div class="s3-view" id="s3MapView">
           <div class="s3-map-tools">
             <button type="button" class="fpill" id="s3MapMoveBtn">Move: Off</button>
@@ -827,7 +828,7 @@
         </div>
       </section>
 
-      <!-- STEP 5 & 6: Shared 2D+3D WebGL Viewport -->
+      <!-- STEPS 5, 6 & 7: Shared 2D+3D WebGL Viewport -->
       <section class="stage-panel" id="stage3D">
         <canvas id="photoCanvas"></canvas>
         <canvas id="threeCanvas"></canvas>
@@ -872,9 +873,9 @@
         </div>
       </div>
 
-      <!-- Shared Precision Deck for Steps 5 & 6 -->
+      <!-- Shared Precision Deck for Steps 5, 6 & 7 -->
       <div class="deck-pane" id="deckPrecision">
-        <!-- Step 5 Top Row: Active Photo Selector + Quick Hide + Reset -->
+        <!-- Step 5 Top Row -->
         <div class="pair-row" id="s5TopBar" style="display:none;">
           <div class="photo-pills-scroll" id="s5PhotoPills"></div>
           <button type="button" class="btn secondary sm" id="s5ToggleVisBtn" style="flex:0 0 auto;" title="Toggle Active photo invisible (0%)">👁</button>
@@ -882,12 +883,20 @@
           <button type="button" class="btn secondary sm" id="s5ResetPoseBtn" style="flex:0 0 auto;" title="Reset Active photo transforms">↺</button>
         </div>
 
-        <!-- Step 6 Top Row: Photo Quick-Jump & Backlinks -->
+        <!-- Step 6 Top Row -->
         <div class="pair-row" id="s6TopBar" style="display:none;">
           <div class="photo-pills-scroll" id="s6PhotoPills"></div>
           <button type="button" class="btn secondary sm" id="s6ShowAllBtn" style="flex:0 0 auto; display:none;">All 👁</button>
-          <button type="button" class="btn secondary sm" id="s6BackOrderBtn" style="flex:0 0 auto;">3. Order</button>
           <button type="button" class="btn secondary sm" id="s6BackAlignBtn" style="flex:0 0 auto;">5. Align</button>
+          <button type="button" class="btn indigo sm" id="s6NextSmoothBtn" style="flex:0 0 auto;">7. Smooth →</button>
+        </div>
+
+        <!-- Step 7 Top Row: Auto Smooth Controls -->
+        <div class="pair-row" id="s7TopBar" style="display:none;">
+          <button type="button" class="btn indigo sm" id="s7RunBtn" style="flex:0 0 auto;">✨ Run Auto Smooth</button>
+          <button type="button" class="btn secondary sm" id="s7WarpToggleBtn" style="flex:0 0 auto;" title="Allow Keystone & Horizontal Bend optimization">Warp: On</button>
+          <button type="button" class="btn secondary sm" id="s7CompareBtn" style="flex:0 0 auto; display:none;" title="Toggle Before vs After Auto Smooth">After ✓</button>
+          <button type="button" class="btn secondary sm" id="s7BackAlignBtn" style="flex:0 0 auto;">5. Align</button>
         </div>
 
         <!-- Parameter Chips -->
@@ -952,7 +961,7 @@
       detReady: false,
       detector: null,
       depthEstimator: null,
-      photos: [], // { id, name, img, blob, objectUrl, thumbUrl, pose, gpsFix, detections, depthGrid, adj, lastVisOpacity, pivot, surfaceObj, boxGroup }
+      photos: [],
       activeIdx: 0,
       // Step 3
       s3View: 'photo',
@@ -964,12 +973,23 @@
       // Step 4
       analyzing: false,
       cancelAnalysis: false,
-      // Step 5 & 6
-      coordFrame: 'photo', // 'photo' (local left/right, up/down, fwd/back) | 'compass' (East/West, Up/Down, North/South)
+      // Step 5, 6 & 7
+      coordFrame: 'photo',
       autoTargetIdx: 0,
       tintEdit: true,
       sameSpotLock: true,
       lastAlignUndo: null,
+      // Step 7 Auto Smooth state
+      smooth: {
+        hasResult: false,
+        showingAfter: true,
+        blend: 1.0,       // 0..1 interpolation between pre-smooth and optimized
+        gpsAnchor: 0.45,  // 0..1 weight keeping photos near user's Step 3/5 positions
+        allowWarp: true,  // optimize keyH, keyV, bendH in addition to rigid+scale
+        beforeMap: new Map(), // id -> adj copy
+        afterMap: new Map(),  // id -> optimized adj copy
+        stats: ''
+      },
       pointCloudOn: false,
       wireframeOn: false,
       showObjects: true,
@@ -1062,6 +1082,10 @@
     const s6TopBar = $('s6TopBar');
     const s6PhotoPills = $('s6PhotoPills');
     const s6ShowAllBtn = $('s6ShowAllBtn');
+    const s7TopBar = $('s7TopBar');
+    const s7RunBtn = $('s7RunBtn');
+    const s7WarpToggleBtn = $('s7WarpToggleBtn');
+    const s7CompareBtn = $('s7CompareBtn');
     const paramChipsEl = $('paramChips');
     const precLabel = $('precLabel');
     const precValPill = $('precValPill');
@@ -1166,6 +1190,10 @@
 
     function wrap180(deg) { return ((deg + 180) % 360 + 360) % 360 - 180; }
 
+    function lerpAngle(a, b, t) {
+      return a + wrap180(b - a) * t;
+    }
+
     function median(arr) {
       if (!arr.length) return 0;
       const s = arr.slice().sort((a, b) => a - b);
@@ -1180,7 +1208,15 @@
     }
 
     function defaultAdj(dist) {
-      return { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, dist, scale: 1, skewX: 0, skewY: 0, bendH: 0, bendV: 0, opacity: 1 };
+      return {
+        x: 0, y: 0, z: 0,
+        yaw: 0, pitch: 0, roll: 0,
+        dist, scale: 1,
+        skewX: 0, skewY: 0,
+        keyH: 0, keyV: 0,
+        bendH: 0, bendV: 0,
+        opacity: 1
+      };
     }
 
     // --- Navigation ---
@@ -1198,6 +1234,7 @@
         if (s === 2) enabled = hasModels;
         if (s === 3 || s === 4) enabled = hasModels && hasPhotos;
         if (s === 5 || s === 6) enabled = hasModels && hasAnalyzed;
+        if (s === 7) enabled = hasModels && analyzedCount() >= 2;
         btn.disabled = !enabled;
         btn.classList.toggle('done', enabled && s < state.step);
       });
@@ -1220,7 +1257,7 @@
           thumbDeck.classList.remove('hidden');
           deckStep3.classList.add('active');
           renderStep3();
-        } else if (step === 5 || step === 6) {
+        } else if (step === 5 || step === 6 || step === 7) {
           thumbDeck.classList.remove('hidden');
           deckPrecision.classList.add('active');
           enter3DStep(step);
@@ -1513,6 +1550,7 @@
         if (added > 0) {
           state.activeIdx = 0;
           state.s3Map.fitted = false;
+          state.smooth.hasResult = false;
           autoSortPhotos(true);
           renderImportList();
           updateStepperState();
@@ -1547,10 +1585,13 @@
       state.autoTargetIdx = 0;
       state.s3Map.fitted = false;
       state.lastAlignUndo = null;
+      state.smooth.hasResult = false;
+      state.smooth.beforeMap.clear();
+      state.smooth.afterMap.clear();
     }
 
     // =========================================================================
-    // COORDINATE HELPERS (GPS + STEP 3 FIX + STEP 5 PHOTO/COMPASS NUDGES)
+    // COORDINATE HELPERS
     // =========================================================================
     function getGpsOrigin() { return state.photos.find((p) => p.pose.hasGps)?.pose || null; }
 
@@ -1603,7 +1644,7 @@
     }
 
     // =========================================================================
-    // STEP 3: ORDER & HYBRID SPATIAL PREVIEW (PHOTO / 2D STITCH / GPS MAP)
+    // STEP 3: ORDER & HYBRID SPATIAL PREVIEW
     // =========================================================================
     function autoSortPhotos(silent = false) {
       if (state.photos.length < 2) return;
@@ -1970,7 +2011,6 @@
       }
     }
 
-    // Pan/Tap for 2D Stitch
     (() => {
       let dragging = false, sx = 0, sy = 0, ox = 0, oy = 0, moved = false;
       s3StitchCanvas.addEventListener('pointerdown', (e) => {
@@ -2006,17 +2046,15 @@
       }, { passive: false });
     })();
 
-    // Pan + Drag-to-Move Marker + Magnetic Snap for GPS Map
     (() => {
       let mode = 'none', dragIdx = -1, sx = 0, sy = 0, ox = 0, oy = 0, moved = false;
-
       function screenToMapWorld(clientX, clientY) {
         const rect = s3MapCanvas.getBoundingClientRect();
-        const wx = (clientX - rect.left - rect.width / 2 - state.s3Map.panX) / state.s3Map.zoom;
-        const wy = (clientY - rect.top - rect.height / 2 - state.s3Map.panY) / state.s3Map.zoom;
-        return { wx, wy };
+        return {
+          wx: (clientX - rect.left - rect.width / 2 - state.s3Map.panX) / state.s3Map.zoom,
+          wy: (clientY - rect.top - rect.height / 2 - state.s3Map.panY) / state.s3Map.zoom
+        };
       }
-
       function hitTestMarker(wx, wy, hitPx = 26) {
         let best = -1, bestD = hitPx / state.s3Map.zoom;
         for (const d of state.s3Map.dots) {
@@ -2025,19 +2063,14 @@
         }
         return best;
       }
-
       s3MapCanvas.addEventListener('pointerdown', (e) => {
         const { wx, wy } = screenToMapWorld(e.clientX, e.clientY);
         sx = e.clientX; sy = e.clientY; ox = state.s3Map.panX; oy = state.s3Map.panY; moved = false;
         s3MapCanvas.setPointerCapture(e.pointerId);
         const hit = hitTestMarker(wx, wy, 28);
-        if (state.s3Map.moveMode && hit >= 0) {
-          mode = 'marker'; dragIdx = hit; state.activeIdx = hit; renderS3Thumbs();
-        } else {
-          mode = 'pan'; dragIdx = -1;
-        }
+        if (state.s3Map.moveMode && hit >= 0) { mode = 'marker'; dragIdx = hit; state.activeIdx = hit; renderS3Thumbs(); }
+        else { mode = 'pan'; dragIdx = -1; }
       });
-
       s3MapCanvas.addEventListener('pointermove', (e) => {
         if (mode === 'none') return;
         const dx = e.clientX - sx, dy = e.clientY - sy;
@@ -2057,7 +2090,6 @@
             }
             if (snapIdx !== state.s3Map.snapTargetIdx && snapIdx >= 0) navigator.vibrate?.(10);
             state.s3Map.snapTargetIdx = snapIdx;
-
             const item = state.photos[dragIdx];
             const cur = getEffectiveWorldPos(item);
             setEffectiveWorldPosByGpsFix(item, new THREE.Vector3(newE, cur.y, -newN));
@@ -2066,19 +2098,15 @@
           } catch (err) { logError('Map Marker Drag', err); }
         }
       });
-
       s3MapCanvas.addEventListener('pointerup', (e) => {
         if (mode === 'pan' && !moved) {
           const { wx, wy } = screenToMapWorld(e.clientX, e.clientY);
           const hit = hitTestMarker(wx, wy, 26);
           if (hit >= 0) { state.activeIdx = hit; renderS3Thumbs(); drawS3Map(); }
         }
-        if (mode === 'marker' && state.s3Map.snapTargetIdx >= 0) {
-          showToast(`Snapped #${dragIdx + 1} onto #${state.s3Map.snapTargetIdx + 1}`, 1500);
-        }
+        if (mode === 'marker' && state.s3Map.snapTargetIdx >= 0) showToast(`Snapped #${dragIdx + 1} onto #${state.s3Map.snapTargetIdx + 1}`, 1500);
         mode = 'none'; dragIdx = -1; state.s3Map.snapTargetIdx = -1; drawS3Map();
       });
-
       s3MapCanvas.addEventListener('wheel', (e) => {
         e.preventDefault();
         state.s3Map.zoom = Math.min(12, Math.max(0.2, state.s3Map.zoom * (e.deltaY < 0 ? 1.15 : 0.87)));
@@ -2092,7 +2120,6 @@
       s3MapMoveBtn.classList.toggle('on', state.s3Map.moveMode);
       drawS3Map();
     });
-
     $('s3MapSnapAllBtn').addEventListener('click', () => {
       try {
         if (state.photos.length < 2) return;
@@ -2106,12 +2133,10 @@
         showToast('All photos snapped to #1 (same-spot)');
       } catch (err) { logError('Snap All', err); }
     });
-
     $('s3MapSnapPrevBtn').addEventListener('click', () => {
       try {
         if (state.activeIdx <= 0) { showToast('Select photo #2 or later'); return; }
-        const prev = state.photos[state.activeIdx - 1];
-        const curr = state.photos[state.activeIdx];
+        const prev = state.photos[state.activeIdx - 1], curr = state.photos[state.activeIdx];
         curr.adj.x = 0; curr.adj.y = 0; curr.adj.z = 0;
         setEffectiveWorldPosByGpsFix(curr, getEffectiveWorldPos(prev));
         if (curr.pivot) applyPivotTransform(curr);
@@ -2119,14 +2144,9 @@
         showToast(`Snapped #${state.activeIdx + 1} → #${state.activeIdx}`);
       } catch (err) { logError('Snap Prev', err); }
     });
-
     $('s3MapResetGpsBtn').addEventListener('click', () => {
       try {
-        state.photos.forEach((p) => {
-          p.gpsFix = { x: 0, y: 0, z: 0 };
-          p.adj.x = 0; p.adj.y = 0; p.adj.z = 0;
-          if (p.pivot) applyPivotTransform(p);
-        });
+        state.photos.forEach((p) => { p.gpsFix = { x: 0, y: 0, z: 0 }; p.adj.x = 0; p.adj.y = 0; p.adj.z = 0; if (p.pivot) applyPivotTransform(p); });
         fitS3Map();
         showToast('Restored raw EXIF GPS positions');
       } catch (err) { logError('Reset GPS', err); }
@@ -2135,7 +2155,6 @@
     $('s3StitchZoomIn').addEventListener('click', () => { state.s3Stitch.zoom = Math.min(6, state.s3Stitch.zoom * 1.25); drawS3Stitch(); });
     $('s3StitchZoomOut').addEventListener('click', () => { state.s3Stitch.zoom = Math.max(0.25, state.s3Stitch.zoom * 0.8); drawS3Stitch(); });
     $('s3StitchFit').addEventListener('click', () => { state.s3Stitch.panX = 0; state.s3Stitch.panY = 0; state.s3Stitch.zoom = 1; drawS3Stitch(); });
-
     $('s3MapZoomIn').addEventListener('click', () => { state.s3Map.zoom = Math.min(12, state.s3Map.zoom * 1.3); drawS3Map(); });
     $('s3MapZoomOut').addEventListener('click', () => { state.s3Map.zoom = Math.max(0.2, state.s3Map.zoom * 0.77); drawS3Map(); });
     $('s3MapFit').addEventListener('click', () => fitS3Map());
@@ -2252,7 +2271,7 @@
     $('s4Go3dBtn').addEventListener('click', () => goToStep(6));
 
     // =========================================================================
-    // THREE.JS ENGINE (IN-PLACE SCALE, SKEW & BEND GEOMETRY)
+    // THREE.JS ENGINE (SCALE, SKEW, KEYSTONE & BEND GEOMETRY)
     // =========================================================================
     let renderer, scene, camera, controls, worldGroup;
 
@@ -2271,7 +2290,7 @@
 
         (function animate() {
           requestAnimationFrame(animate);
-          if (state.step === 5 || state.step === 6) {
+          if (state.step === 5 || state.step === 6 || state.step === 7) {
             controls.update();
             renderer.render(scene, camera);
           }
@@ -2318,66 +2337,78 @@
       );
     }
 
-    // Transform a normalized photo point (u, v) through scale, depth, skew, and cylindrical bend
-    function computeWarpedVertex(item, u, v, planeW, planeH, skewX, skewY, useBendH, radH, useBendV, radV) {
-      let px = (u - 0.5) * planeW;
-      let py = (0.5 - v) * planeH;
+    // Evaluate local 3D surface point for normalized (u, v) with Scale, Depth, Skew, Keystone & Bend
+    function evalLocalSurfacePoint(item, u, v, adjOverride = null) {
+      const adj = adjOverride ?? item.adj;
+      const dist = adj.dist;
+      const planeH = 2 * dist * Math.tan(THREE.MathUtils.degToRad(PHOTO_FOV / 2)) * adj.scale;
+      const planeW = planeH * (item.img.naturalWidth / item.img.naturalHeight);
+
+      const nx = 2 * u - 1; // -1 left .. +1 right
+      const ny = 1 - 2 * v; // -1 bottom .. +1 top
+
+      let px = nx * 0.5 * planeW;
+      let py = ny * 0.5 * planeH;
       let pz = (sampleDepth(item.depthGrid, u, v) - 0.5) * state.depthRelief * planeH;
 
-      if (skewX !== 0 || skewY !== 0) {
-        const sx = px + skewX * py;
-        const sy = py + skewY * px;
+      // 1. Perspective Keystone Taper (clamped scale factor >= 0.15 so edges never invert)
+      if (adj.keyV !== 0) px *= Math.max(0.15, 1 + adj.keyV * ny); // tapers top vs bottom width
+      if (adj.keyH !== 0) py *= Math.max(0.15, 1 + adj.keyH * nx); // tapers left vs right height
+
+      // 2. Affine Shear (Skew)
+      if (adj.skewX !== 0 || adj.skewY !== 0) {
+        const sx = px + adj.skewX * py;
+        const sy = py + adj.skewY * px;
         px = sx; py = sy;
       }
-      if (useBendH) {
+
+      // 3. Cylindrical Bend
+      const thetaH = THREE.MathUtils.degToRad(adj.bendH);
+      if (Math.abs(thetaH) > 1e-4) {
+        const radH = planeW / thetaH;
         const ang = px / radH;
         const r = radH - pz;
         px = r * Math.sin(ang);
         pz = radH - r * Math.cos(ang);
       }
-      if (useBendV) {
+
+      const thetaV = THREE.MathUtils.degToRad(adj.bendV);
+      if (Math.abs(thetaV) > 1e-4) {
+        const radV = planeH / thetaV;
         const ang = py / radV;
         const r = radV - pz;
         py = r * Math.sin(ang);
         pz = radV - r * Math.cos(ang);
       }
-      return [px, py, pz];
+
+      return new THREE.Vector3(px, py, pz - dist);
     }
 
-    // Fast 60fps in-place vertex update for Scale, Dist, Depth, Skew X/Y, Bend H/V
+    // Fast 60fps in-place vertex update
     function updatePhotoGeometry(item) {
       if (!item?.surfaceObj || !item.depthGrid) return;
       const geo = item.surfaceObj.geometry;
       const pos = geo.attributes.position;
       const segs = item.surfaceObj.userData.segs;
 
-      const dist = item.adj.dist;
-      const scale = item.adj.scale;
-      const planeH = 2 * dist * Math.tan(THREE.MathUtils.degToRad(PHOTO_FOV / 2)) * scale;
-      const planeW = planeH * (item.img.naturalWidth / item.img.naturalHeight);
-
-      const skewX = item.adj.skewX;
-      const skewY = item.adj.skewY;
-      const thetaH = THREE.MathUtils.degToRad(item.adj.bendH);
-      const thetaV = THREE.MathUtils.degToRad(item.adj.bendV);
-      const useBendH = Math.abs(thetaH) > 1e-4;
-      const useBendV = Math.abs(thetaV) > 1e-4;
-      const radH = useBendH ? planeW / thetaH : 0;
-      const radV = useBendV ? planeH / thetaV : 0;
-
       let idx = 0;
       for (let iy = 0; iy <= segs; iy++) {
         const v = iy / segs;
         for (let ix = 0; ix <= segs; ix++) {
           const u = ix / segs;
-          const [px, py, pz] = computeWarpedVertex(item, u, v, planeW, planeH, skewX, skewY, useBendH, radH, useBendV, radV);
-          pos.setXYZ(idx++, px, py, pz);
+          const pt = evalLocalSurfacePoint(item, u, v);
+          pos.setXYZ(idx++, pt.x, pt.y, pt.z);
         }
       }
       pos.needsUpdate = true;
       geo.computeBoundingSphere();
 
-      item.surfaceObj.position.set(0, 0, -dist);
+      // surfaceObj sits at origin of pivot because evalLocalSurfacePoint includes -dist
+      item.surfaceObj.position.set(0, 0, 0);
+
+      const planeH = 2 * item.adj.dist * Math.tan(THREE.MathUtils.degToRad(PHOTO_FOV / 2)) * item.adj.scale;
+      const planeW = planeH * (item.img.naturalWidth / item.img.naturalHeight);
+
       if (item.surfaceObj.isPoints) {
         const basePt = planeH / segs;
         item.surfaceObj.userData.basePointSize = basePt;
@@ -2390,7 +2421,6 @@
     function updatePhotoBoxes(item, planeW, planeH) {
       disposeGroup(item.boxGroup);
       if (!item.detections?.length) return;
-      const dist = item.adj.dist;
       const filtered = item.detections.filter((d) => d.score >= state.objThresh);
       for (const { label, box } of filtered) {
         const u1 = box.xmin / item.img.naturalWidth;
@@ -2398,19 +2428,17 @@
         const v1 = box.ymin / item.img.naturalHeight;
         const v2 = box.ymax / item.img.naturalHeight;
 
+        const uc = (u1 + u2) / 2, vc = (v1 + v2) / 2;
+        const centerPt = evalLocalSurfacePoint(item, uc, vc);
         const bw = (u2 - u1) * planeW;
         const bh = (v2 - v1) * planeH;
-        const cx = ((u1 + u2) / 2 - 0.5) * planeW;
-        const cy = (0.5 - (v1 + v2) / 2) * planeH;
-        const cd = sampleDepth(item.depthGrid, (u1 + u2) / 2, (v1 + v2) / 2);
-        const cz = -dist + (cd - 0.5) * state.depthRelief * planeH;
         const bd = Math.max(planeH * 0.03, state.depthRelief * planeH * 0.25);
 
         const boxGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(bw, bh, bd));
         const boxMat = new THREE.LineBasicMaterial({ color: new THREE.Color(colorForLabel(label)) });
         const boxLines = new THREE.LineSegments(boxGeo, boxMat);
         boxLines.visible = state.showObjects;
-        boxLines.position.set(cx, cy, cz);
+        boxLines.position.copy(centerPt);
         item.boxGroup.add(boxLines);
       }
     }
@@ -2530,9 +2558,7 @@
           item.surfaceObj.material.color.setHex(shouldTint ? 0x67e8f9 : 0xffffff);
           item.surfaceObj.material.opacity = effOpac;
         }
-        if (item.boxGroup) {
-          item.boxGroup.visible = state.showObjects && isVis;
-        }
+        if (item.boxGroup) item.boxGroup.visible = state.showObjects && isVis;
       });
 
       const anyHidden = analyzed.some((p) => p.adj.opacity <= 0.005);
@@ -2583,6 +2609,8 @@
       const opTxt = `${Math.round(item.adj.opacity * 100)}%`;
       if (state.step === 5) {
         hud3DInfo.textContent = `Edit #${state.activeIdx + 1} (${opTxt}) · ${state.coordFrame === 'photo' ? 'Photo Axis' : 'Compass'}`;
+      } else if (state.step === 7) {
+        hud3DInfo.textContent = state.smooth.stats || `Auto Smooth · ${analyzed.length} view(s)`;
       } else {
         hud3DInfo.textContent = `${analyzed.length} view(s) · #${state.activeIdx + 1} · ${state.pointCloudOn ? 'Points' : 'Mesh'}`;
       }
@@ -2620,7 +2648,7 @@
     // =========================================================================
     // STEP 5: RGB-D AUTO-ALIGNMENT (SINGLE & CHAIN ALL)
     // =========================================================================
-    function extractHarrisFeatures(img, maxDim = 280, maxFeatures = 180) {
+    function buildGrayBuffer(img, maxDim = 280) {
       const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
       const w = Math.max(32, Math.round(img.naturalWidth * scale));
       const h = Math.max(32, Math.round(img.naturalHeight * scale));
@@ -2629,10 +2657,32 @@
       const ctx = c.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(img, 0, 0, w, h);
       const rgba = ctx.getImageData(0, 0, w, h).data;
-
       const gray = new Float32Array(w * h);
       for (let i = 0; i < w * h; i++) gray[i] = 0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2];
+      return { w, h, gray };
+    }
 
+    function extractPatch(gray, w, h, cx, cy, stride = 2) {
+      if (cx - 4 * stride < 1 || cx + 4 * stride >= w - 1 || cy - 4 * stride < 1 || cy + 4 * stride >= h - 1) return null;
+      const desc = new Float32Array(81);
+      let mean = 0, idx = 0;
+      for (let py = -4; py <= 4; py++) {
+        for (let px = -4; px <= 4; px++) {
+          const val = gray[(cy + py * stride) * w + (cx + px * stride)];
+          desc[idx++] = val; mean += val;
+        }
+      }
+      mean /= 81;
+      let normSq = 0;
+      for (let i = 0; i < 81; i++) { desc[i] -= mean; normSq += desc[i] * desc[i]; }
+      if (normSq < 1e-3) return null;
+      const inv = 1 / Math.sqrt(normSq);
+      for (let i = 0; i < 81; i++) desc[i] *= inv;
+      return desc;
+    }
+
+    function extractHarrisFeatures(img, maxDim = 280, maxFeatures = 180) {
+      const { w, h, gray } = buildGrayBuffer(img, maxDim);
       const ix = new Float32Array(w * h), iy = new Float32Array(w * h);
       for (let y = 1; y < h - 1; y++) {
         for (let x = 1; x < w - 1; x++) {
@@ -2676,21 +2726,8 @@
       cands.sort((a, b) => b.r - a.r);
       const feats = [];
       for (const kp of cands.slice(0, maxFeatures)) {
-        const desc = new Float32Array(81);
-        let mean = 0, idx = 0;
-        for (let py = -4; py <= 4; py++) {
-          for (let px = -4; px <= 4; px++) {
-            const val = gray[(kp.y + py * 2) * w + (kp.x + px * 2)];
-            desc[idx++] = val; mean += val;
-          }
-        }
-        mean /= 81;
-        let normSq = 0;
-        for (let i = 0; i < 81; i++) { desc[i] -= mean; normSq += desc[i] * desc[i]; }
-        if (normSq < 1e-3) continue;
-        const inv = 1 / Math.sqrt(normSq);
-        for (let i = 0; i < 81; i++) desc[i] *= inv;
-        feats.push({ u: kp.x / w, v: kp.y / h, desc });
+        const desc = extractPatch(gray, w, h, kp.x, kp.y, 2);
+        if (desc) feats.push({ u: kp.x / w, v: kp.y / h, desc });
       }
       return feats;
     }
@@ -2856,7 +2893,8 @@
 
         setEffectiveWorldPosByAdj(editItem, getEffectiveWorldPos(refItem));
         applyRotationMatrixToItem(editItem, finalR);
-        editItem.adj.scale = 1; editItem.adj.skewX = 0; editItem.adj.skewY = 0; editItem.adj.bendH = 0; editItem.adj.bendV = 0;
+        editItem.adj.scale = 1; editItem.adj.skewX = 0; editItem.adj.skewY = 0;
+        editItem.adj.keyH = 0; editItem.adj.keyV = 0; editItem.adj.bendH = 0; editItem.adj.bendV = 0;
         if (distRatios.length) {
           editItem.adj.dist = Math.min(MAX_DIST, Math.max(MIN_DIST,
             Math.min(refItem.adj.dist * 2.2, Math.max(refItem.adj.dist * 0.45, median(distRatios)))
@@ -2892,7 +2930,8 @@
       const errs = bestInliers.map((k) => editPtsUnit[k].clone().applyMatrix4(refined.R).multiplyScalar(refined.s).add(refined.t).distanceTo(refPtsW[k]));
 
       editItem.adj.dist = Math.min(MAX_DIST, Math.max(MIN_DIST, refined.s));
-      editItem.adj.scale = 1; editItem.adj.skewX = 0; editItem.adj.skewY = 0; editItem.adj.bendH = 0; editItem.adj.bendV = 0;
+      editItem.adj.scale = 1; editItem.adj.skewX = 0; editItem.adj.skewY = 0;
+      editItem.adj.keyH = 0; editItem.adj.keyV = 0; editItem.adj.bendH = 0; editItem.adj.bendV = 0;
       setEffectiveWorldPosByAdj(editItem, refined.t);
       applyRotationMatrixToItem(editItem, refined.R);
       return { ok: true, inliers: bestInliers.length, total: n, errText: metricDisplay(median(errs)).text };
@@ -3019,13 +3058,353 @@
     });
 
     // =========================================================================
-    // STEP 5 & 6 PRECISION TOUCH ADJUSTER (PHOTO/COMPASS AXES, OPACITY, SCALE, SKEW, BEND)
+    // STEP 7: GUIDED MULTI-VIEW BUNDLE SMOOTHER (2D PATCHES + 3D DEPTH + GPS)
+    // =========================================================================
+    function buildItemPivotMatrix(item, adj) {
+      const pos = getBaseSnappedPos(item).add(new THREE.Vector3(adj.x, adj.y, adj.z));
+      const eul = new THREE.Euler(
+        THREE.MathUtils.degToRad(item.pose.pitch + adj.pitch),
+        THREE.MathUtils.degToRad(-(item.pose.yaw + adj.yaw)),
+        THREE.MathUtils.degToRad(-(item.pose.roll + adj.roll)),
+        'YXZ'
+      );
+      return new THREE.Matrix4().compose(pos, new THREE.Quaternion().setFromEuler(eul), new THREE.Vector3(1, 1, 1));
+    }
+
+    // Find 2D<->3D correspondences between pair (A, B) guided by the user's current 3D placement
+    function findGuidedCorrespondences(itemA, grayA, itemB, grayB, adjMap) {
+      const adjA = adjMap.get(itemA.id);
+      const adjB = adjMap.get(itemB.id);
+      const matA = buildItemPivotMatrix(itemA, adjA);
+      const matBInv = buildItemPivotMatrix(itemB, adjB).invert();
+
+      const tanHalf = Math.tan(THREE.MathUtils.degToRad(PHOTO_FOV / 2));
+      const aspectB = itemB.img.naturalWidth / itemB.img.naturalHeight;
+
+      const links = [];
+      const gridN = 13; // 13x13 candidate grid across A
+      const searchRad = Math.max(8, Math.round(grayB.w * 0.11)); // ~11% search radius around projected UV
+
+      for (let gy = 1; gy < gridN; gy++) {
+        const uA = gy / gridN;
+        for (let gx = 1; gx < gridN; gx++) {
+          const vA = gx / gridN;
+          const cxA = Math.round(uA * (grayA.w - 1));
+          const cyA = Math.round(vA * (grayA.h - 1));
+          const patchA = extractPatch(grayA.gray, grayA.w, grayA.h, cxA, cyA, 2);
+          if (!patchA) continue; // skip flat featureless sky/pavement patches
+
+          // Lift A's point to 3D world space using user's current placement, then project into B's camera
+          const pWorld = evalLocalSurfacePoint(itemA, uA, vA, adjA).applyMatrix4(matA);
+          const pInB = pWorld.clone().applyMatrix4(matBInv);
+          if (pInB.z >= -0.05) continue;
+
+          const uPred = 0.5 + (pInB.x / (-pInB.z * 2 * tanHalf * aspectB));
+          const vPred = 0.5 - (pInB.y / (-pInB.z * 2 * tanHalf));
+          if (uPred < 0.04 || uPred > 0.96 || vPred < 0.04 || vPred > 0.96) continue;
+
+          const cxPred = Math.round(uPred * (grayB.w - 1));
+          const cyPred = Math.round(vPred * (grayB.h - 1));
+
+          // Coarse search (step 2) then fine 1px refinement around predicted projection
+          let bestDot = 0.74, bestX = -1, bestY = -1;
+          for (let dy = -searchRad; dy <= searchRad; dy += 2) {
+            const yB = cyPred + dy;
+            if (yB < 10 || yB >= grayB.h - 10) continue;
+            for (let dx = -searchRad; dx <= searchRad; dx += 2) {
+              const xB = cxPred + dx;
+              if (xB < 10 || xB >= grayB.w - 10) continue;
+              const patchB = extractPatch(grayB.gray, grayB.w, grayB.h, xB, yB, 2);
+              if (!patchB) continue;
+              let dot = 0;
+              for (let k = 0; k < 81; k++) dot += patchA[k] * patchB[k];
+              if (dot > bestDot) { bestDot = dot; bestX = xB; bestY = yB; }
+            }
+          }
+
+          if (bestX >= 0) {
+            // 1-pixel local refinement
+            for (let dy = -1; dy <= 1; dy++) {
+              for (let dx = -1; dx <= 1; dx++) {
+                if (dx === 0 && dy === 0) continue;
+                const xB = bestX + dx, yB = bestY + dy;
+                const patchB = extractPatch(grayB.gray, grayB.w, grayB.h, xB, yB, 2);
+                if (!patchB) continue;
+                let dot = 0;
+                for (let k = 0; k < 81; k++) dot += patchA[k] * patchB[k];
+                if (dot > bestDot) { bestDot = dot; bestX = xB; bestY = yB; }
+              }
+            }
+            links.push({
+              uA, vA,
+              uB: bestX / (grayB.w - 1),
+              vB: bestY / (grayB.h - 1),
+              weight: bestDot
+            });
+          }
+        }
+      }
+
+      // Filter outlier matches via median 3D displacement consistency
+      if (links.length < 4) return [];
+      const deltas = links.map((l) => {
+        const wA = evalLocalSurfacePoint(itemA, l.uA, l.vA, adjA).applyMatrix4(matA);
+        const wB = evalLocalSurfacePoint(itemB, l.uB, l.vB, adjB).applyMatrix4(buildItemPivotMatrix(itemB, adjB));
+        return wA.sub(wB);
+      });
+      const medX = median(deltas.map((d) => d.x));
+      const medY = median(deltas.map((d) => d.y));
+      const medZ = median(deltas.map((d) => d.z));
+      const maxDev = Math.max(0.06, Math.min(adjA.dist, adjB.dist) * 0.14);
+
+      return links.filter((_, idx) => {
+        const d = deltas[idx];
+        return Math.hypot(d.x - medX, d.y - medY, d.z - medZ) <= maxDev;
+      });
+    }
+
+    function applySmoothBlend(t) {
+      if (!state.smooth.hasResult) return;
+      const analyzed = analyzedPhotos();
+      for (const item of analyzed) {
+        const b = state.smooth.beforeMap.get(item.id);
+        const a = state.smooth.afterMap.get(item.id);
+        if (!b || !a) continue;
+
+        item.adj.x = b.x + (a.x - b.x) * t;
+        item.adj.y = b.y + (a.y - b.y) * t;
+        item.adj.z = b.z + (a.z - b.z) * t;
+        item.adj.yaw = lerpAngle(b.yaw, a.yaw, t);
+        item.adj.pitch = lerpAngle(b.pitch, a.pitch, t);
+        item.adj.roll = lerpAngle(b.roll, a.roll, t);
+        item.adj.dist = b.dist + (a.dist - b.dist) * t;
+        item.adj.scale = b.scale + (a.scale - b.scale) * t;
+        item.adj.skewX = b.skewX + (a.skewX - b.skewX) * t;
+        item.adj.skewY = b.skewY + (a.skewY - b.skewY) * t;
+        item.adj.keyH = b.keyH + (a.keyH - b.keyH) * t;
+        item.adj.keyV = b.keyV + (a.keyV - b.keyV) * t;
+        item.adj.bendH = b.bendH + (a.bendH - b.bendH) * t;
+        item.adj.bendV = b.bendV + (a.bendV - b.bendV) * t;
+
+        applyPivotTransform(item);
+        updatePhotoGeometry(item);
+      }
+      applyVisibilityAndTint();
+    }
+
+    async function runAutoSmooth() {
+      const analyzed = analyzedPhotos();
+      if (analyzed.length < 2) { showToast('Need at least 2 analyzed photos'); return; }
+
+      s7RunBtn.disabled = true;
+      s7RunBtn.textContent = 'Optimizing…';
+      hud3DInfo.textContent = 'Finding guided 2D↔3D overlaps…';
+      await new Promise((r) => setTimeout(r, 25));
+
+      try {
+        // If re-running after a previous smooth, start from user's pre-smooth baseline if currently showing after
+        if (state.smooth.hasResult && state.smooth.showingAfter && state.smooth.blend > 0.99) {
+          applySmoothBlend(0);
+        }
+
+        const beforeMap = new Map();
+        const workMap = new Map();
+        for (const p of analyzed) {
+          beforeMap.set(p.id, { ...p.adj });
+          workMap.set(p.id, { ...p.adj });
+        }
+
+        // 1. Build grayscale buffers & extract guided correspondences across all overlapping pairs
+        const grays = analyzed.map((p) => buildGrayBuffer(p.img, 260));
+        const pairLinks = []; // { i, j, links }
+        let totalMatches = 0;
+
+        for (let i = 0; i < analyzed.length; i++) {
+          for (let j = i + 1; j < analyzed.length; j++) {
+            const links = findGuidedCorrespondences(analyzed[i], grays[i], analyzed[j], grays[j], workMap);
+            if (links.length >= 4) {
+              pairLinks.push({ i, j, links });
+              totalMatches += links.length;
+            }
+          }
+        }
+
+        if (!pairLinks.length) {
+          showToast('Not enough overlapping features found — align closer in Step 5 first', 3200);
+          return;
+        }
+
+        hud3DInfo.textContent = `Smoothing ${pairLinks.length} pair(s) (${totalMatches} links)…`;
+        await new Promise((r) => setTimeout(r, 20));
+
+        // 2. Global Iterative Coordinate Descent across all photos simultaneously
+        const gpsW = state.smooth.gpsAnchor;
+        const allowWarp = state.smooth.allowWarp;
+
+        function computePairLoss(i, j, links) {
+          const itemA = analyzed[i], itemB = analyzed[j];
+          const adjA = workMap.get(itemA.id), adjB = workMap.get(itemB.id);
+          const matA = buildItemPivotMatrix(itemA, adjA);
+          const matB = buildItemPivotMatrix(itemB, adjB);
+          let sumSq = 0;
+          for (const l of links) {
+            const wA = evalLocalSurfacePoint(itemA, l.uA, l.vA, adjA).applyMatrix4(matA);
+            const wB = evalLocalSurfacePoint(itemB, l.uB, l.vB, adjB).applyMatrix4(matB);
+            sumSq += wA.distanceToSquared(wB) * l.weight;
+          }
+          return sumSq / links.length;
+        }
+
+        function computePhotoTotalLoss(idx) {
+          const item = analyzed[idx];
+          const cur = workMap.get(item.id);
+          const orig = beforeMap.get(item.id);
+          const scaleRef = Math.max(0.25, orig.dist);
+
+          // Sum seam residuals on all pairs involving idx
+          let seamLoss = 0;
+          for (const pl of pairLinks) {
+            if (pl.i === idx || pl.j === idx) {
+              seamLoss += computePairLoss(pl.i, pl.j, pl.links);
+            }
+          }
+
+          // Soft GPS / User-placement anchor & warp regularization
+          const anchorMult = (idx === 0 ? 2.5 : 0.35) * (0.15 + gpsW * 1.8);
+          const posDrift = Math.hypot(cur.x - orig.x, cur.y - orig.y, cur.z - orig.z) / scaleRef;
+          const angDrift = Math.hypot(wrap180(cur.yaw - orig.yaw), wrap180(cur.pitch - orig.pitch), wrap180(cur.roll - orig.roll)) / 18;
+          const scaleDrift = Math.abs(cur.scale - orig.scale) * 2.5;
+          const warpReg = (cur.keyH * cur.keyH + cur.keyV * cur.keyV) * 0.35
+            + Math.pow(cur.bendH / 35, 2) * 0.35
+            + (cur.skewX * cur.skewX + cur.skewY * cur.skewY) * 0.35;
+
+          return seamLoss / (scaleRef * scaleRef)
+            + anchorMult * (posDrift * posDrift + 0.5 * angDrift * angDrift)
+            + 0.25 * scaleDrift * scaleDrift
+            + warpReg;
+        }
+
+        const paramSpecs = (dist) => {
+          const pStep = Math.max(0.002, dist * 0.025);
+          const list = [
+            { key: 'x', step: pStep, min: -1e4, max: 1e4 },
+            { key: 'y', step: pStep, min: -1e4, max: 1e4 },
+            { key: 'z', step: pStep, min: -1e4, max: 1e4 },
+            { key: 'yaw', step: 1.4, min: -180, max: 180 },
+            { key: 'pitch', step: 1.2, min: -90, max: 90 },
+            { key: 'roll', step: 1.2, min: -90, max: 90 },
+            { key: 'scale', step: 0.03, min: 0.4, max: 2.2 }
+          ];
+          if (allowWarp) {
+            list.push(
+              { key: 'keyH', step: 0.025, min: -0.45, max: 0.45 },
+              { key: 'keyV', step: 0.025, min: -0.45, max: 0.45 },
+              { key: 'bendH', step: 1.5, min: -65, max: 65 }
+            );
+          }
+          return list;
+        };
+
+        // Measure initial RMS seam error
+        let beforeRms = 0;
+        for (const pl of pairLinks) beforeRms += computePairLoss(pl.i, pl.j, pl.links);
+        beforeRms = Math.sqrt(beforeRms / pairLinks.length);
+
+        // 14 multi-scale coordinate descent sweeps across all photos
+        for (let pass = 0; pass < 14; pass++) {
+          const decay = Math.pow(0.76, pass);
+          for (let idx = 0; idx < analyzed.length; idx++) {
+            const item = analyzed[idx];
+            const cur = workMap.get(item.id);
+            const specs = paramSpecs(cur.dist);
+
+            for (const sp of specs) {
+              const delta = sp.step * decay;
+              const baseVal = cur[sp.key];
+              let bestVal = baseVal;
+              let bestLoss = computePhotoTotalLoss(idx);
+
+              for (const dir of [-1, 1]) {
+                const cand = Math.min(sp.max, Math.max(sp.min, baseVal + dir * delta));
+                cur[sp.key] = cand;
+                const loss = computePhotoTotalLoss(idx);
+                if (loss < bestLoss) {
+                  bestLoss = loss;
+                  bestVal = cand;
+                }
+              }
+              cur[sp.key] = bestVal;
+            }
+          }
+        }
+
+        // Smooth depth distances mildly across adjacent neighbors in sequence
+        if (analyzed.length >= 2) {
+          const dists = analyzed.map((p) => workMap.get(p.id).dist);
+          for (let i = 0; i < analyzed.length; i++) {
+            const cur = workMap.get(analyzed[i].id);
+            const prevD = i > 0 ? dists[i - 1] : dists[i];
+            const nextD = i < analyzed.length - 1 ? dists[i + 1] : dists[i];
+            const neighborAvg = 0.5 * (prevD + nextD);
+            cur.dist = cur.dist * 0.78 + neighborAvg * 0.22;
+          }
+        }
+
+        let afterRms = 0;
+        for (const pl of pairLinks) afterRms += computePairLoss(pl.i, pl.j, pl.links);
+        afterRms = Math.sqrt(afterRms / pairLinks.length);
+
+        state.smooth.beforeMap = beforeMap;
+        state.smooth.afterMap = workMap;
+        state.smooth.hasResult = true;
+        state.smooth.showingAfter = true;
+        state.smooth.blend = 1.0;
+        state.smooth.stats = `Smoothed ${totalMatches} links · Seam ${metricDisplay(beforeRms).text} → ${metricDisplay(afterRms).text}`;
+
+        applySmoothBlend(1.0);
+        s7CompareBtn.style.display = 'inline-flex';
+        s7CompareBtn.textContent = 'After ✓';
+        s7CompareBtn.classList.add('indigo');
+        renderParamChips();
+        syncPrecisionBar();
+        update3DHud();
+        showToast(state.smooth.stats, 3200);
+      } catch (err) {
+        logError('Auto Smooth', err);
+        showToast('Auto Smooth error (tap ⚠)');
+      } finally {
+        s7RunBtn.disabled = false;
+        s7RunBtn.textContent = '✨ Run Auto Smooth';
+      }
+    }
+
+    s7RunBtn.addEventListener('click', runAutoSmooth);
+
+    s7WarpToggleBtn.addEventListener('click', () => {
+      state.smooth.allowWarp = !state.smooth.allowWarp;
+      s7WarpToggleBtn.textContent = `Warp: ${state.smooth.allowWarp ? 'On' : 'Off'}`;
+    });
+
+    s7CompareBtn.addEventListener('click', () => {
+      if (!state.smooth.hasResult) return;
+      state.smooth.showingAfter = !state.smooth.showingAfter;
+      const targetBlend = state.smooth.showingAfter ? state.smooth.blend : 0;
+      applySmoothBlend(targetBlend);
+      s7CompareBtn.textContent = state.smooth.showingAfter ? 'After ✓' : 'Before';
+      s7CompareBtn.classList.toggle('indigo', state.smooth.showingAfter);
+      showToast(state.smooth.showingAfter ? 'Showing Smoothed 3D' : 'Showing Pre-Smooth 3D', 1200);
+    });
+
+    $('s7BackAlignBtn').addEventListener('click', () => goToStep(5));
+
+    // =========================================================================
+    // PRECISION TOUCH ADJUSTER (STEPS 5, 6 & 7)
     // =========================================================================
     function getAxisCoord(item, axis) {
       if (state.coordFrame === 'compass') {
         if (axis === 'x') return item.adj.x;
         if (axis === 'y') return item.adj.y;
-        return -item.adj.z; // +Z = North
+        return -item.adj.z;
       }
       const basis = getPhotoBasis(item);
       const w = new THREE.Vector3(item.adj.x, item.adj.y, item.adj.z);
@@ -3147,6 +3526,24 @@
           stepDelta: (dir) => Math.min(MAX_DIST, Math.max(MIN_DIST, item.adj.dist + dir * niceStep(item.adj.dist * 0.02))),
           fmt: (v) => metricDisplay(v)
         },
+        keyH: {
+          label: 'Keystone H (Left / Right Height Taper)', short: 'Key H', zeroCenter: true,
+          get: () => item.adj.keyH,
+          set: (v) => { item.adj.keyH = Math.min(0.75, Math.max(-0.75, v)); updatePhotoGeometry(item); },
+          def: () => 0,
+          sliderMin: () => -0.6, sliderMax: () => 0.6, sliderStep: () => 0.01,
+          stepDelta: (dir) => Math.min(0.75, Math.max(-0.75, Number((item.adj.keyH + dir * 0.01).toFixed(3)))),
+          fmt: (v) => ({ num: Number((v * 100).toFixed(0)), unit: '%', mult: 0.01, text: `${Math.round(v * 100)}%` })
+        },
+        keyV: {
+          label: 'Keystone V (Top / Bottom Width Taper)', short: 'Key V', zeroCenter: true,
+          get: () => item.adj.keyV,
+          set: (v) => { item.adj.keyV = Math.min(0.75, Math.max(-0.75, v)); updatePhotoGeometry(item); },
+          def: () => 0,
+          sliderMin: () => -0.6, sliderMax: () => 0.6, sliderStep: () => 0.01,
+          stepDelta: (dir) => Math.min(0.75, Math.max(-0.75, Number((item.adj.keyV + dir * 0.01).toFixed(3)))),
+          fmt: (v) => ({ num: Number((v * 100).toFixed(0)), unit: '%', mult: 0.01, text: `${Math.round(v * 100)}%` })
+        },
         skewX: {
           label: 'Skew X (Horizontal Shear)', short: 'Skew X', zeroCenter: true,
           get: () => item.adj.skewX,
@@ -3183,6 +3580,31 @@
           stepDelta: (dir) => Math.min(120, Math.max(-120, item.adj.bendV + dir * 1)),
           fmt: (v) => ({ num: Number(v.toFixed(1)), unit: '°', mult: 1, text: `${v.toFixed(1)}°` })
         },
+        // Step 7 parameters
+        smBlend: {
+          label: 'Smooth Blend (0% Original → 100% Optimized)', short: 'Blend', zeroCenter: false,
+          disabled: () => !state.smooth.hasResult,
+          get: () => state.smooth.blend,
+          set: (v) => {
+            state.smooth.blend = Math.min(1, Math.max(0, v));
+            state.smooth.showingAfter = state.smooth.blend > 0.01;
+            applySmoothBlend(state.smooth.blend);
+          },
+          def: () => 1,
+          sliderMin: () => 0, sliderMax: () => 1, sliderStep: () => 0.02,
+          stepDelta: (dir) => Math.min(1, Math.max(0, Number((state.smooth.blend + dir * 0.05).toFixed(2)))),
+          fmt: (v) => ({ num: Math.round(v * 100), unit: '%', mult: 0.01, text: `${Math.round(v * 100)}%` })
+        },
+        smAnchor: {
+          label: 'GPS / Pose Anchor Strength (for next Run)', short: 'GPS Lock', zeroCenter: false,
+          get: () => state.smooth.gpsAnchor,
+          set: (v) => { state.smooth.gpsAnchor = Math.min(1, Math.max(0, v)); },
+          def: () => 0.45,
+          sliderMin: () => 0, sliderMax: () => 1, sliderStep: () => 0.05,
+          stepDelta: (dir) => Math.min(1, Math.max(0, Number((state.smooth.gpsAnchor + dir * 0.05).toFixed(2)))),
+          fmt: (v) => ({ num: Math.round(v * 100), unit: '%', mult: 0.01, text: `${Math.round(v * 100)}%` })
+        },
+        // Global visual parameters
         depth: {
           label: '3D Depth Relief (Global)', short: 'Depth', zeroCenter: false,
           get: () => state.depthRelief,
@@ -3246,9 +3668,14 @@
         }
       };
 
-      const keys = state.step === 5
-        ? ['actOpac', 'x', 'y', 'z', 'yaw', 'pitch', 'roll', 'scale', 'dist', 'skewX', 'skewY', 'bendH', 'bendV', 'opPhoto', 'depth', 'ptSize']
-        : ['depth', 'op3d', 'opPhoto', 'ptSize', 'thresh'];
+      let keys;
+      if (state.step === 5) {
+        keys = ['actOpac', 'x', 'y', 'z', 'yaw', 'pitch', 'roll', 'scale', 'dist', 'keyH', 'keyV', 'skewX', 'skewY', 'bendH', 'bendV', 'opPhoto', 'depth', 'ptSize'];
+      } else if (state.step === 7) {
+        keys = ['smBlend', 'smAnchor', 'depth', 'op3d', 'opPhoto', 'ptSize'];
+      } else {
+        keys = ['depth', 'op3d', 'opPhoto', 'ptSize', 'thresh'];
+      }
 
       return { all, keys };
     }
@@ -3381,7 +3808,7 @@
     bindHoldButton(btnMinus, () => nudgeByStep(-1));
     bindHoldButton(btnPlus, () => nudgeByStep(1));
 
-    // --- Step 5 & 6 Photo Pills & Auto-Align Target ---
+    // --- Step 5, 6 & 7 Setup ---
     function syncAutoTargetSelector(analyzed) {
       if (analyzed.length < 2) return;
       if (state.autoTargetIdx === state.activeIdx || state.autoTargetIdx >= analyzed.length) {
@@ -3451,25 +3878,26 @@
       const analyzed = analyzedPhotos();
       if (!analyzed.length) { goToStep(4); return; }
 
+      s5TopBar.style.display = step === 5 ? 'flex' : 'none';
+      s6TopBar.style.display = step === 6 ? 'flex' : 'none';
+      s7TopBar.style.display = step === 7 ? 'flex' : 'none';
+
+      fFrameBtn.style.display = step === 5 ? 'inline-flex' : 'none';
+      fTintBtn.style.display = (step === 5 && analyzed.length > 1) ? 'inline-flex' : 'none';
+      s5AutoGrp.style.display = (step === 5 && analyzed.length > 1) ? 'flex' : 'none';
+
       if (step === 5) {
         if (analyzed.length >= 2 && state.activeIdx === 0) state.activeIdx = 1;
         state.activeIdx = Math.min(state.activeIdx, analyzed.length - 1);
         syncAutoTargetSelector(analyzed);
         renderS5PhotoPills();
-        s5TopBar.style.display = 'flex';
-        s6TopBar.style.display = 'none';
-        fFrameBtn.style.display = 'inline-flex';
-        fTintBtn.style.display = analyzed.length > 1 ? 'inline-flex' : 'none';
-        s5AutoGrp.style.display = analyzed.length > 1 ? 'flex' : 'none';
         fUndoAlignBtn.style.display = state.lastAlignUndo ? 'inline-flex' : 'none';
-      } else {
+      } else if (step === 6) {
         state.activeIdx = Math.min(state.activeIdx, analyzed.length - 1);
         renderS6PhotoPills();
-        s5TopBar.style.display = 'none';
-        s6TopBar.style.display = 'flex';
-        fFrameBtn.style.display = 'none';
-        fTintBtn.style.display = 'none';
-        s5AutoGrp.style.display = 'none';
+      } else if (step === 7) {
+        s7CompareBtn.style.display = state.smooth.hasResult ? 'inline-flex' : 'none';
+        state.activeParam = state.smooth.hasResult ? 'smBlend' : 'smAnchor';
       }
 
       const hasDet = analyzed.some((p) => p.detections?.length);
@@ -3491,18 +3919,13 @@
       requestAnimationFrame(() => alignCameraToItem(analyzed[state.activeIdx]));
     }
 
-    // Step 5 & 6 Controls
     s5AutoTargetSel.addEventListener('change', () => { state.autoTargetIdx = Number(s5AutoTargetSel.value); });
 
     s5ToggleVisBtn.addEventListener('click', () => {
       const item = getActiveAnalyzed();
       if (!item) return;
-      if (item.adj.opacity > 0.005) {
-        item.lastVisOpacity = item.adj.opacity;
-        item.adj.opacity = 0;
-      } else {
-        item.adj.opacity = item.lastVisOpacity || 1;
-      }
+      if (item.adj.opacity > 0.005) { item.lastVisOpacity = item.adj.opacity; item.adj.opacity = 0; }
+      else { item.adj.opacity = item.lastVisOpacity || 1; }
       applyVisibilityAndTint();
       renderS5PhotoPills();
       renderParamChips();
@@ -3527,8 +3950,8 @@
       showToast(`Reset #${state.activeIdx + 1}`);
     });
 
-    $('s6BackOrderBtn').addEventListener('click', () => goToStep(3));
     $('s6BackAlignBtn').addEventListener('click', () => goToStep(5));
+    $('s6NextSmoothBtn').addEventListener('click', () => goToStep(7));
 
     fAlignBtn.addEventListener('click', () => alignCameraToItem(getActiveAnalyzed()));
 
@@ -3591,7 +4014,7 @@
       if (state.step === 3) {
         if (state.s3View === 'stitch') drawS3Stitch();
         if (state.s3View === 'map') drawS3Map();
-      } else if (state.step === 5 || state.step === 6) {
+      } else if (state.step === 5 || state.step === 6 || state.step === 7) {
         const vw = stage3D.clientWidth || 360;
         const vh = stage3D.clientHeight || 360;
         renderer.setSize(vw, vh, false);
