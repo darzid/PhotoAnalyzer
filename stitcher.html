@@ -1,0 +1,3608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>3D Photo Studio — Mobile Multi-View Depth &amp; EXIF</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --panel: #141821;
+      --panel-2: #1c2230;
+      --border: #2a3245;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-2: #6366f1;
+      --teal: #0d9488;
+      --danger: #ef4444;
+      --ok: #22c55e;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      overscroll-behavior: none;
+    }
+
+    button, input, select, label {
+      touch-action: manipulation;
+      font-family: inherit;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      width: 100%;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    /* --- Top Stepper Bar --- */
+    .topbar {
+      flex: 0 0 48px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 8px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      z-index: 20;
+    }
+
+    .stepper {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 4px;
+    }
+
+    .step-btn {
+      height: 36px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--panel-2);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.05;
+      cursor: pointer;
+      padding: 0 2px;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+
+    .step-btn span.lbl {
+      font-size: 9px;
+      font-weight: 500;
+      opacity: 0.85;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .step-btn.active { background: var(--accent); border-color: #60a5fa; color: #fff; }
+    .step-btn.done:not(.active) { border-color: #1e3a8a; color: #cbd5e1; }
+    .step-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    .err-badge {
+      flex: 0 0 auto;
+      min-width: 40px;
+      height: 36px;
+      padding: 0 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .err-badge.has-errors { background: #450a0a; border-color: var(--danger); color: #fecaca; }
+
+    /* --- Main Viewport --- */
+    .viewport {
+      flex: 1 1 auto;
+      position: relative;
+      overflow: hidden;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 0;
+    }
+
+    .stage-panel { display: none; width: 100%; height: 100%; position: relative; }
+    .stage-panel.active { display: flex; flex-direction: column; }
+
+    .center-card-wrap {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at top, #131a29 0%, #0b0d12 75%);
+    }
+
+    .card {
+      width: 100%;
+      max-width: 480px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card h2 { margin: 0; font-size: 17px; display: flex; align-items: center; justify-content: space-between; }
+    .sub { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.4; }
+
+    .opt-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .opt-row .opt-text { display: flex; flex-direction: column; gap: 2px; }
+    .opt-row strong { font-size: 13.5px; }
+    .opt-row small { font-size: 11.5px; color: var(--muted); }
+
+    .switch { position: relative; width: 48px; height: 28px; flex: 0 0 48px; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .switch-track {
+      position: absolute;
+      inset: 0;
+      background: #334155;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .switch-track::after {
+      content: '';
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.15s;
+    }
+    .switch input:checked + .switch-track { background: var(--accent); }
+    .switch input:checked + .switch-track::after { transform: translateX(20px); }
+
+    select.compact-sel {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 13px;
+      min-height: 36px;
+    }
+
+    .progress-wrap { display: flex; flex-direction: column; gap: 6px; }
+    .progress-bar {
+      width: 100%;
+      height: 10px;
+      background: var(--bg);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), #38bdf8);
+      transition: width 0.15s;
+    }
+    .status-line { font-size: 12.5px; color: #93c5fd; min-height: 18px; }
+
+    /* Buttons */
+    .btn {
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: var(--accent);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .btn.teal { background: var(--teal); }
+    .btn.secondary { background: var(--panel-2); border-color: var(--border); color: var(--text); }
+    .btn.danger { background: #7f1d1d; border-color: #991b1b; color: #fecaca; }
+    .btn.sm { min-height: 36px; padding: 0 10px; font-size: 12.5px; border-radius: 8px; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn-row > .btn { flex: 1; }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+    }
+
+    /* Step 2 Imported List */
+    .import-list { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+    .import-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 12px;
+    }
+    .import-item img { width: 38px; height: 38px; object-fit: cover; border-radius: 6px; background: #000; flex: 0 0 38px; }
+    .import-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .import-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .badges { display: flex; flex-wrap: wrap; gap: 4px; }
+    .badge { font-size: 10px; padding: 1px 6px; border-radius: 999px; background: #1e293b; color: #94a3b8; }
+    .badge.ok { background: #052e16; color: #86efac; }
+
+    /* --- Step 3 Hybrid Stage --- */
+    .s3-segbar {
+      position: absolute;
+      top: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 12;
+      display: flex;
+      background: rgba(15, 20, 30, 0.88);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 3px;
+    }
+    .seg-btn {
+      min-height: 34px;
+      padding: 0 12px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .seg-btn.active { background: var(--accent); color: #fff; }
+
+    .s3-map-tools {
+      position: absolute;
+      top: 52px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 11;
+      display: flex;
+      gap: 5px;
+      max-width: calc(100% - 16px);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .s3-map-tools::-webkit-scrollbar { display: none; }
+
+    .s3-view {
+      display: none;
+      width: 100%;
+      height: 100%;
+      position: relative;
+      align-items: center;
+      justify-content: center;
+      background: #05070b;
+      touch-action: none;
+    }
+    .s3-view.active { display: flex; }
+
+    #s3PhotoImg { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+
+    .s3-photo-hud {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+      gap: 8px;
+    }
+
+    .hud-pill {
+      background: rgba(10, 14, 22, 0.82);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 11px;
+      color: #e2e8f0;
+      pointer-events: auto;
+      max-width: 100%;
+    }
+
+    .s3-canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+    .s3-zoom-pills { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; z-index: 10; }
+
+    /* --- Step 4 Analysis --- */
+    #s4Preview { width: 100%; max-height: 170px; object-fit: contain; border-radius: 10px; background: #000; display: none; }
+
+    /* --- Step 5 & 6 Shared 3D Stage --- */
+    #stage3D { background: #000; position: relative; overflow: hidden; }
+    #photoCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      pointer-events: none;
+      transition: opacity 0.08s;
+    }
+    #threeCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: grab;
+    }
+    #threeCanvas:active { cursor: grabbing; }
+
+    .float-bar {
+      position: absolute;
+      z-index: 12;
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      pointer-events: none;
+    }
+    .float-bar > * { pointer-events: auto; }
+    .float-tl { top: 8px; left: 8px; max-width: calc(100% - 58px); }
+    .float-tr { top: 8px; right: 8px; }
+    .float-bl { bottom: 8px; left: 8px; right: 8px; justify-content: space-between; align-items: flex-end; gap: 6px; }
+
+    .fpill {
+      min-height: 34px;
+      padding: 0 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(15, 20, 30, 0.84);
+      backdrop-filter: blur(8px);
+      color: #e2e8f0;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      flex: 0 0 auto;
+    }
+    .fpill.on { background: rgba(79, 70, 229, 0.92); border-color: #818cf8; color: #fff; }
+    .fpill.primary { background: rgba(37, 99, 235, 0.94); border-color: #60a5fa; color: #fff; }
+    .fpill.teal { background: rgba(13, 148, 136, 0.92); border-color: #2dd4bf; color: #fff; }
+    .fpill:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    .fpill-sel {
+      min-height: 34px;
+      padding: 0 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(15, 20, 30, 0.88);
+      color: #e2e8f0;
+      font-size: 11.5px;
+      font-weight: 600;
+      outline: none;
+    }
+
+    .auto-align-grp { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+
+    /* --- Bottom Thumb Deck --- */
+    .deck {
+      flex: 0 0 auto;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      padding: 8px 10px 10px;
+      z-index: 15;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .deck.hidden { display: none; }
+    .deck-pane { display: none; flex-direction: column; gap: 8px; }
+    .deck-pane.active { display: flex; }
+
+    /* Step 3 Thumbnail Strip */
+    .thumb-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+    .thumb-strip::-webkit-scrollbar { display: none; }
+    .thumb-item {
+      position: relative;
+      flex: 0 0 58px;
+      height: 58px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 2px solid var(--border);
+      background: #000;
+      padding: 0;
+      cursor: pointer;
+    }
+    .thumb-item.active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.35); }
+    .thumb-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .thumb-num {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      background: rgba(0, 0, 0, 0.78);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+    .thumb-dot { position: absolute; bottom: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+    .thumb-dot.no { background: #64748b; }
+
+    /* Step 5 & 6 Top Bar */
+    .pair-row { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .pair-row::-webkit-scrollbar { display: none; }
+
+    .photo-pills-scroll {
+      display: flex;
+      gap: 5px;
+      flex: 1;
+      overflow-x: auto;
+      scrollbar-width: none;
+      align-items: center;
+    }
+    .photo-pills-scroll::-webkit-scrollbar { display: none; }
+
+    .p-pill {
+      flex: 0 0 auto;
+      min-height: 36px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: #cbd5e1;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .p-pill.active { background: #1e3a8a; border-color: var(--accent); color: #fff; }
+    .p-pill.invisible { opacity: 0.45; border-style: dashed; }
+    .p-pill small { font-size: 10px; font-weight: 500; opacity: 0.85; }
+
+    /* Parameter Chips Strip */
+    .chip-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+    .chip-strip::-webkit-scrollbar { display: none; }
+
+    .param-chip {
+      flex: 0 0 auto;
+      min-height: 38px;
+      padding: 4px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.1;
+      cursor: pointer;
+      min-width: 64px;
+    }
+    .param-chip .k { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
+    .param-chip .v { font-size: 12px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+    .param-chip.active { background: #1e3a8a; border-color: var(--accent); color: #bfdbfe; }
+    .param-chip.modified:not(.active) { border-color: #4f46e5; }
+    .param-chip:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    /* Precision Adjuster Bar */
+    .adj-bar { display: flex; align-items: center; gap: 6px; }
+    .step-adj-btn {
+      flex: 0 0 44px;
+      height: 44px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 20px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+    .step-adj-btn:active { background: var(--accent); border-color: #60a5fa; }
+
+    .slider-wrap { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .slider-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--muted);
+      padding: 0 2px;
+    }
+
+    .val-pill {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px 8px;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      user-select: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .val-pill input {
+      width: 66px;
+      background: var(--bg);
+      color: #fff;
+      border: 1px solid var(--accent);
+      border-radius: 4px;
+      padding: 1px 4px;
+      font-size: 12px;
+      font-weight: 700;
+      text-align: right;
+    }
+
+    .slider-track-box { position: relative; height: 28px; display: flex; align-items: center; }
+    .zero-tick {
+      position: absolute;
+      left: 50%;
+      top: 4px;
+      bottom: 4px;
+      width: 2px;
+      background: rgba(148, 163, 184, 0.35);
+      pointer-events: none;
+      display: none;
+    }
+    #precSlider { width: 100%; height: 28px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+
+    /* Error Drawer */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      z-index: 50;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .drawer-backdrop.open { display: flex; }
+
+    .drawer {
+      width: 100%;
+      max-width: 640px;
+      max-height: 70dvh;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      border-radius: 16px 16px 0 0;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .drawer-head { display: flex; justify-content: space-between; align-items: center; }
+
+    #errorLogContent {
+      flex: 1;
+      overflow-y: auto;
+      background: #0b0d12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      color: #fecaca;
+      white-space: pre-wrap;
+      min-height: 120px;
+    }
+
+    #toast {
+      position: fixed;
+      top: 56px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid var(--accent);
+      color: #e2e8f0;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      z-index: 60;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      max-width: 92vw;
+      text-align: center;
+    }
+    #toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Top Stepper -->
+    <header class="topbar">
+      <nav class="stepper" id="stepNav">
+        <button type="button" class="step-btn active" data-step="1">1<span class="lbl">Setup</span></button>
+        <button type="button" class="step-btn" data-step="2" disabled>2<span class="lbl">Import</span></button>
+        <button type="button" class="step-btn" data-step="3" disabled>3<span class="lbl">Order</span></button>
+        <button type="button" class="step-btn" data-step="4" disabled>4<span class="lbl">Depth</span></button>
+        <button type="button" class="step-btn" data-step="5" disabled>5<span class="lbl">Align</span></button>
+        <button type="button" class="step-btn" data-step="6" disabled>6<span class="lbl">3D View</span></button>
+      </nav>
+      <button type="button" class="err-badge" id="errorBadge" title="Open error log">⚠ <span id="errorCount">0</span></button>
+    </header>
+
+    <!-- Main Viewport -->
+    <main class="viewport" id="viewport">
+      <!-- STEP 1: Setup & Models -->
+      <section class="stage-panel active" id="stageStep1">
+        <div class="center-card-wrap">
+          <div class="card">
+            <h2>1. Configure &amp; Load Models</h2>
+            <p class="sub">Choose your options before downloading weights. Models are cached locally after first load.</p>
+
+            <div class="opt-row">
+              <div class="opt-text">
+                <strong>Object Detection (YOLOS-Tiny)</strong>
+                <small>Off by default — saves ~40 MB download &amp; speeds up mobile analysis.</small>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="optObjDet" />
+                <span class="switch-track"></span>
+              </label>
+            </div>
+
+            <div class="opt-row">
+              <div class="opt-text">
+                <strong>Compute Backend</strong>
+                <small>Auto uses WebGPU if available and falls back to WASM.</small>
+              </div>
+              <select id="optBackend" class="compact-sel">
+                <option value="auto" selected>Auto (WebGPU)</option>
+                <option value="wasm">WASM Only</option>
+              </select>
+            </div>
+
+            <div class="progress-wrap">
+              <div class="status-line" id="s1Status">Ready to load Depth Anything V2 (q8 ~27 MB).</div>
+              <div class="progress-bar"><div class="progress-fill" id="s1Progress"></div></div>
+            </div>
+
+            <div class="btn-row">
+              <button type="button" class="btn" id="loadModelsBtn">Load Models</button>
+              <button type="button" class="btn teal" id="s1NextBtn" style="display:none;">Go to Import →</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 2: Import & EXIF -->
+      <section class="stage-panel" id="stageStep2">
+        <div class="center-card-wrap">
+          <div class="card">
+            <h2>2. Upload Photos &amp; Extract EXIF</h2>
+            <p class="sub">Use <strong>ZIP</strong> on Android to prevent the gallery picker from stripping GPS and Yaw/Pitch/Roll EXIF metadata.</p>
+
+            <div class="btn-row">
+              <button type="button" class="btn" id="uploadBtn">＋ Add Photos</button>
+              <button type="button" class="btn teal" id="zipBtn">＋ Add ZIP (EXIF-Safe)</button>
+            </div>
+
+            <input type="file" id="fileInput" class="sr-only" accept="image/*,.zip" multiple />
+            <input type="file" id="zipInput" class="sr-only" accept=".zip,application/zip,application/x-zip-compressed" />
+
+            <div class="status-line" id="s2Status">No photos imported yet.</div>
+            <div class="import-list" id="importList"></div>
+
+            <div class="btn-row">
+              <button type="button" class="btn danger sm" id="s2ClearBtn" style="flex:0 0 auto; display:none;">Clear</button>
+              <button type="button" class="btn" id="s2NextBtn" disabled>Next: Order &amp; Preview →</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 3: Order & Hybrid Spatial Preview (Option C) -->
+      <section class="stage-panel" id="stageStep3">
+        <div class="s3-segbar" id="s3SegBar">
+          <button type="button" class="seg-btn active" data-s3="photo">Photo</button>
+          <button type="button" class="seg-btn" data-s3="stitch">2D Stitch</button>
+          <button type="button" class="seg-btn" data-s3="map">GPS Map</button>
+        </div>
+
+        <!-- 3A: Swipeable Photo Slideshow -->
+        <div class="s3-view active" id="s3PhotoView">
+          <img id="s3PhotoImg" alt="Selected photo" />
+          <div class="s3-photo-hud">
+            <div class="hud-pill" id="s3PhotoMeta">—</div>
+            <div class="hud-pill">Swipe ◀▶ · 2×Tap Stitch</div>
+          </div>
+        </div>
+
+        <!-- 3B: 2D EXIF Stitch Preview -->
+        <div class="s3-view" id="s3StitchView">
+          <canvas class="s3-canvas" id="s3StitchCanvas"></canvas>
+          <div class="s3-photo-hud">
+            <div class="hud-pill" id="s3StitchInfo">Drag to pan · Tap tile to select</div>
+          </div>
+          <div class="s3-zoom-pills">
+            <button type="button" class="fpill" id="s3StitchZoomOut">−</button>
+            <button type="button" class="fpill" id="s3StitchFit">Fit</button>
+            <button type="button" class="fpill" id="s3StitchZoomIn">＋</button>
+          </div>
+        </div>
+
+        <!-- 3C: Interactive Top-Down GPS Map -->
+        <div class="s3-view" id="s3MapView">
+          <div class="s3-map-tools">
+            <button type="button" class="fpill" id="s3MapMoveBtn">Move: Off</button>
+            <button type="button" class="fpill teal" id="s3MapSnapAllBtn">◎ Snap All → #1</button>
+            <button type="button" class="fpill" id="s3MapSnapPrevBtn">→ Prev</button>
+            <button type="button" class="fpill" id="s3MapResetGpsBtn">↺ GPS</button>
+          </div>
+          <canvas class="s3-canvas" id="s3MapCanvas"></canvas>
+          <div class="s3-photo-hud">
+            <div class="hud-pill" id="s3MapInfo">Top-down GPS &amp; Yaw cones</div>
+          </div>
+          <div class="s3-zoom-pills">
+            <button type="button" class="fpill" id="s3MapZoomOut">−</button>
+            <button type="button" class="fpill" id="s3MapFit">Fit</button>
+            <button type="button" class="fpill" id="s3MapZoomIn">＋</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 4: Batch 2.5D Analysis -->
+      <section class="stage-panel" id="stageStep4">
+        <div class="center-card-wrap">
+          <div class="card">
+            <h2>4. 2.5D Depth Analysis</h2>
+            <img id="s4Preview" alt="Currently analyzing" />
+            <div class="progress-wrap">
+              <div class="status-line" id="s4Status">Ready to analyze photos.</div>
+              <div class="progress-bar"><div class="progress-fill" id="s4Progress"></div></div>
+              <small class="sub" id="s4Eta"></small>
+            </div>
+
+            <div class="btn-row">
+              <button type="button" class="btn" id="s4StartBtn">Run 2.5D Analysis</button>
+              <button type="button" class="btn danger" id="s4CancelBtn" style="display:none;">Cancel</button>
+            </div>
+            <div class="btn-row" id="s4DoneRow" style="display:none;">
+              <button type="button" class="btn secondary" id="s4GoAlignBtn">Step 5: Align 3D →</button>
+              <button type="button" class="btn teal" id="s4Go3dBtn">Step 6: Full 3D →</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 5 & 6: Shared 2D+3D WebGL Viewport -->
+      <section class="stage-panel" id="stage3D">
+        <canvas id="photoCanvas"></canvas>
+        <canvas id="threeCanvas"></canvas>
+
+        <div class="float-bar float-tl">
+          <button type="button" class="fpill" id="fAlignBtn" title="Snap camera to active photo">◎ Cam</button>
+          <button type="button" class="fpill on" id="fFrameBtn" style="display:none;" title="Toggle Photo-local vs Compass X/Y/Z axes">◎ Photo Axis</button>
+          <button type="button" class="fpill" id="fModeBtn">Mesh</button>
+          <button type="button" class="fpill" id="fWireBtn">Wire</button>
+          <button type="button" class="fpill on" id="fTintBtn" style="display:none;">Tint</button>
+          <button type="button" class="fpill on" id="fObjBtn" style="display:none;">Objects</button>
+        </div>
+
+        <div class="float-bar float-tr">
+          <button type="button" class="fpill" id="fFullBtn" title="Toggle Fullscreen Viewport">⛶</button>
+        </div>
+
+        <div class="float-bar float-bl">
+          <div class="hud-pill" id="hud3DInfo">—</div>
+          <div class="auto-align-grp" id="s5AutoGrp" style="display:none;">
+            <select id="s5AutoTargetSel" class="fpill-sel" title="Reference photo for Auto-Align"></select>
+            <button type="button" class="fpill on" id="fSameSpotBtn" title="Lock camera position to target photo">🔒 Spot</button>
+            <button type="button" class="fpill primary" id="fAutoAlignBtn">✨ Auto</button>
+            <button type="button" class="fpill teal" id="fAutoAlignAllBtn" title="Chain auto-align from photo #1 through last">✨ All</button>
+            <button type="button" class="fpill" id="fUndoAlignBtn" style="display:none;" title="Undo last Auto-Align">↩</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Thumb Deck -->
+    <footer class="deck hidden" id="thumbDeck">
+      <!-- Deck for Step 3 -->
+      <div class="deck-pane" id="deckStep3">
+        <div class="thumb-strip" id="s3ThumbStrip"></div>
+        <div class="btn-row">
+          <button type="button" class="btn secondary sm" id="s3MoveLeft" style="flex:0 0 46px;" title="Move photo earlier">◀</button>
+          <button type="button" class="btn secondary sm" id="s3MoveRight" style="flex:0 0 46px;" title="Move photo later">▶</button>
+          <button type="button" class="btn secondary sm" id="s3AutoSort">⇅ Auto-Sort</button>
+          <button type="button" class="btn danger sm" id="s3DeleteBtn" style="flex:0 0 46px;" title="Remove photo">🗑</button>
+          <button type="button" class="btn sm" id="s3NextBtn">Analyze →</button>
+        </div>
+      </div>
+
+      <!-- Shared Precision Deck for Steps 5 & 6 -->
+      <div class="deck-pane" id="deckPrecision">
+        <!-- Step 5 Top Row: Active Photo Selector + Quick Hide + Reset -->
+        <div class="pair-row" id="s5TopBar" style="display:none;">
+          <div class="photo-pills-scroll" id="s5PhotoPills"></div>
+          <button type="button" class="btn secondary sm" id="s5ToggleVisBtn" style="flex:0 0 auto;" title="Toggle Active photo invisible (0%)">👁</button>
+          <button type="button" class="btn secondary sm" id="s5ShowAllBtn" style="flex:0 0 auto; display:none;" title="Restore all hidden photos">All 👁</button>
+          <button type="button" class="btn secondary sm" id="s5ResetPoseBtn" style="flex:0 0 auto;" title="Reset Active photo transforms">↺</button>
+        </div>
+
+        <!-- Step 6 Top Row: Photo Quick-Jump & Backlinks -->
+        <div class="pair-row" id="s6TopBar" style="display:none;">
+          <div class="photo-pills-scroll" id="s6PhotoPills"></div>
+          <button type="button" class="btn secondary sm" id="s6ShowAllBtn" style="flex:0 0 auto; display:none;">All 👁</button>
+          <button type="button" class="btn secondary sm" id="s6BackOrderBtn" style="flex:0 0 auto;">3. Order</button>
+          <button type="button" class="btn secondary sm" id="s6BackAlignBtn" style="flex:0 0 auto;">5. Align</button>
+        </div>
+
+        <!-- Parameter Chips -->
+        <div class="chip-strip" id="paramChips"></div>
+
+        <!-- Precision Adjuster Bar -->
+        <div class="adj-bar">
+          <button type="button" class="step-adj-btn" id="btnMinus" aria-label="Decrease">−</button>
+          <div class="slider-wrap">
+            <div class="slider-meta">
+              <span id="precLabel">Parameter</span>
+              <span class="val-pill" id="precValPill" title="Double-tap to type exact value">—</span>
+            </div>
+            <div class="slider-track-box" id="sliderTrackBox">
+              <div class="zero-tick" id="zeroTick"></div>
+              <input type="range" id="precSlider" title="Double-tap to reset to default" />
+            </div>
+          </div>
+          <button type="button" class="step-adj-btn" id="btnPlus" aria-label="Increase">＋</button>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Error Log Drawer -->
+  <div class="drawer-backdrop" id="errorDrawer">
+    <div class="drawer">
+      <div class="drawer-head">
+        <strong>Error &amp; Diagnostic Log</strong>
+        <div class="btn-row" style="flex:0 0 auto;">
+          <button type="button" class="btn secondary sm" id="copyErrorsBtn">Copy</button>
+          <button type="button" class="btn danger sm" id="clearErrorsBtn">Clear</button>
+          <button type="button" class="btn sm" id="closeErrorsBtn">Close</button>
+        </div>
+      </div>
+      <div id="errorLogContent">No errors recorded.</div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script type="module">
+    import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
+    import * as THREE from 'https://esm.sh/three@0.170.0';
+    import { OrbitControls } from 'https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js';
+    import exifr from 'https://esm.sh/exifr@7.1.3';
+    import JSZip from 'https://esm.sh/jszip@3.10.1';
+
+    env.useWasmCache = true;
+
+    const PHOTO_FOV = 45;
+    const DEFAULT_DIST = 2.5;
+    const MIN_DIST = 0.1;
+    const MAX_DIST = 100;
+    const IMAGE_EXT_RE = /\.(jpe?g|png|webp|bmp)$/i;
+
+    const state = {
+      step: 1,
+      device: 'wasm',
+      objDetEnabled: false,
+      depthReady: false,
+      detReady: false,
+      detector: null,
+      depthEstimator: null,
+      photos: [], // { id, name, img, blob, objectUrl, thumbUrl, pose, gpsFix, detections, depthGrid, adj, lastVisOpacity, pivot, surfaceObj, boxGroup }
+      activeIdx: 0,
+      // Step 3
+      s3View: 'photo',
+      s3Stitch: { panX: 0, panY: 0, zoom: 1, rects: [] },
+      s3Map: {
+        panX: 0, panY: 0, zoom: 1, dots: [],
+        moveMode: false, midE: 0, midN: 0, pxPerM: 40, fitted: false, snapTargetIdx: -1
+      },
+      // Step 4
+      analyzing: false,
+      cancelAnalysis: false,
+      // Step 5 & 6
+      coordFrame: 'photo', // 'photo' (local left/right, up/down, fwd/back) | 'compass' (East/West, Up/Down, North/South)
+      autoTargetIdx: 0,
+      tintEdit: true,
+      sameSpotLock: true,
+      lastAlignUndo: null,
+      pointCloudOn: false,
+      wireframeOn: false,
+      showObjects: true,
+      fullscreen3D: false,
+      depthRelief: 0.35,
+      opacity3D: 0.95,
+      photoOpacity: 0.25,
+      pointSizeMult: 1.45,
+      objThresh: 0.5,
+      activeParam: 'x',
+      errors: []
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const stepBtns = Array.from(document.querySelectorAll('.step-btn'));
+    const errorBadge = $('errorBadge');
+    const errorCount = $('errorCount');
+    const errorDrawer = $('errorDrawer');
+    const errorLogContent = $('errorLogContent');
+    const toastEl = $('toast');
+
+    const thumbDeck = $('thumbDeck');
+    const deckStep3 = $('deckStep3');
+    const deckPrecision = $('deckPrecision');
+
+    // Stage 1
+    const optObjDet = $('optObjDet');
+    const optBackend = $('optBackend');
+    const s1Status = $('s1Status');
+    const s1Progress = $('s1Progress');
+    const loadModelsBtn = $('loadModelsBtn');
+    const s1NextBtn = $('s1NextBtn');
+
+    // Stage 2
+    const uploadBtn = $('uploadBtn');
+    const zipBtn = $('zipBtn');
+    const fileInput = $('fileInput');
+    const zipInput = $('zipInput');
+    const s2Status = $('s2Status');
+    const importList = $('importList');
+    const s2ClearBtn = $('s2ClearBtn');
+    const s2NextBtn = $('s2NextBtn');
+
+    // Stage 3
+    const s3SegBtns = Array.from(document.querySelectorAll('#s3SegBar .seg-btn'));
+    const s3PhotoView = $('s3PhotoView');
+    const s3StitchView = $('s3StitchView');
+    const s3MapView = $('s3MapView');
+    const s3PhotoImg = $('s3PhotoImg');
+    const s3PhotoMeta = $('s3PhotoMeta');
+    const s3StitchCanvas = $('s3StitchCanvas');
+    const s3MapCanvas = $('s3MapCanvas');
+    const s3ThumbStrip = $('s3ThumbStrip');
+    const s3MapMoveBtn = $('s3MapMoveBtn');
+
+    // Stage 4
+    const s4Preview = $('s4Preview');
+    const s4Status = $('s4Status');
+    const s4Progress = $('s4Progress');
+    const s4Eta = $('s4Eta');
+    const s4StartBtn = $('s4StartBtn');
+    const s4CancelBtn = $('s4CancelBtn');
+    const s4DoneRow = $('s4DoneRow');
+
+    // Stage 3D
+    const stage3D = $('stage3D');
+    const photoCanvas = $('photoCanvas');
+    const photoCtx = photoCanvas.getContext('2d');
+    const threeCanvas = $('threeCanvas');
+    const fAlignBtn = $('fAlignBtn');
+    const fFrameBtn = $('fFrameBtn');
+    const fModeBtn = $('fModeBtn');
+    const fWireBtn = $('fWireBtn');
+    const fTintBtn = $('fTintBtn');
+    const fObjBtn = $('fObjBtn');
+    const fFullBtn = $('fFullBtn');
+    const hud3DInfo = $('hud3DInfo');
+    const s5AutoGrp = $('s5AutoGrp');
+    const s5AutoTargetSel = $('s5AutoTargetSel');
+    const fSameSpotBtn = $('fSameSpotBtn');
+    const fAutoAlignBtn = $('fAutoAlignBtn');
+    const fAutoAlignAllBtn = $('fAutoAlignAllBtn');
+    const fUndoAlignBtn = $('fUndoAlignBtn');
+
+    // Precision Deck
+    const s5TopBar = $('s5TopBar');
+    const s5PhotoPills = $('s5PhotoPills');
+    const s5ToggleVisBtn = $('s5ToggleVisBtn');
+    const s5ShowAllBtn = $('s5ShowAllBtn');
+    const s6TopBar = $('s6TopBar');
+    const s6PhotoPills = $('s6PhotoPills');
+    const s6ShowAllBtn = $('s6ShowAllBtn');
+    const paramChipsEl = $('paramChips');
+    const precLabel = $('precLabel');
+    const precValPill = $('precValPill');
+    const precSlider = $('precSlider');
+    const zeroTick = $('zeroTick');
+    const btnMinus = $('btnMinus');
+    const btnPlus = $('btnPlus');
+
+    // --- Error Reporting & Toast ---
+    let toastTimer = null;
+    function showToast(msg, ms = 2400) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms);
+    }
+
+    function logError(context, err) {
+      const msg = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+      const line = `[${new Date().toLocaleTimeString()}] ${context} — ${msg}`;
+      state.errors.push(line);
+      errorCount.textContent = String(state.errors.length);
+      errorBadge.classList.add('has-errors');
+      errorLogContent.textContent = state.errors.join('\n');
+      console.error(context, err);
+    }
+
+    window.addEventListener('error', (e) => logError('Runtime Error', e.error || e.message));
+    window.addEventListener('unhandledrejection', (e) => logError('Unhandled Promise', e.reason));
+    if (location.protocol === 'file:') {
+      logError('Protocol Warning', 'Opened via file://. Serve over HTTP/HTTPS or AI models will fail to load.');
+    }
+
+    errorBadge.addEventListener('click', () => errorDrawer.classList.add('open'));
+    $('closeErrorsBtn').addEventListener('click', () => errorDrawer.classList.remove('open'));
+    errorDrawer.addEventListener('click', (e) => { if (e.target === errorDrawer) errorDrawer.classList.remove('open'); });
+    $('clearErrorsBtn').addEventListener('click', () => {
+      state.errors = [];
+      errorCount.textContent = '0';
+      errorBadge.classList.remove('has-errors');
+      errorLogContent.textContent = 'No errors recorded.';
+    });
+    $('copyErrorsBtn').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(errorLogContent.textContent); showToast('Error log copied'); }
+      catch (err) { logError('Copy Log', err); }
+    });
+
+    // --- Touch Helpers ---
+    function bindDoubleTap(el, onTrigger, opts = {}) {
+      let lastTapTime = 0, startX = 0, startY = 0, lastFired = 0;
+      el.addEventListener('pointerdown', (e) => { startX = e.clientX; startY = e.clientY; });
+      el.addEventListener('pointerup', (e) => {
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) > (opts.maxMove ?? 14)) {
+          lastTapTime = 0; return;
+        }
+        const now = performance.now();
+        if (now - lastTapTime < 320 && now - lastFired > 350) {
+          lastTapTime = 0; lastFired = now;
+          navigator.vibrate?.(15);
+          onTrigger(e);
+        } else {
+          lastTapTime = now;
+        }
+      });
+    }
+
+    function bindHoldButton(btn, stepFn) {
+      let holdTimeout = null, holdInterval = null;
+      const stop = () => { clearTimeout(holdTimeout); clearInterval(holdInterval); holdTimeout = null; holdInterval = null; };
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        stepFn();
+        navigator.vibrate?.(8);
+        holdTimeout = setTimeout(() => { holdInterval = setInterval(stepFn, 75); }, 360);
+      });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => btn.addEventListener(ev, stop));
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+
+    // --- Math & Formatting Utilities ---
+    const logToDist = (v) => MIN_DIST * Math.pow(MAX_DIST / MIN_DIST, v / 1000);
+    const distToLog = (d) => {
+      const c = Math.min(MAX_DIST, Math.max(MIN_DIST, d));
+      return Math.round(1000 * Math.log(c / MIN_DIST) / Math.log(MAX_DIST / MIN_DIST));
+    };
+
+    function niceStep(raw) {
+      const pow = Math.pow(10, Math.floor(Math.log10(Math.max(raw, 1e-4))));
+      const n = raw / pow;
+      if (n < 1.5) return 1 * pow;
+      if (n < 3.5) return 2 * pow;
+      if (n < 7.5) return 5 * pow;
+      return 10 * pow;
+    }
+
+    function metricDisplay(meters) {
+      const abs = Math.abs(meters);
+      if (abs > 0 && abs < 0.1) return { num: Number((meters * 1000).toFixed(1)), unit: 'mm', mult: 0.001, text: `${(meters * 1000).toFixed(0)} mm` };
+      if (abs < 1) return { num: Number((meters * 100).toFixed(1)), unit: 'cm', mult: 0.01, text: `${(meters * 100).toFixed(1)} cm` };
+      return { num: Number(meters.toFixed(2)), unit: 'm', mult: 1, text: `${meters.toFixed(2)} m` };
+    }
+
+    function wrap180(deg) { return ((deg + 180) % 360 + 360) % 360 - 180; }
+
+    function median(arr) {
+      if (!arr.length) return 0;
+      const s = arr.slice().sort((a, b) => a - b);
+      const m = Math.floor(s.length / 2);
+      return s.length % 2 ? s[m] : 0.5 * (s[m - 1] + s[m]);
+    }
+
+    function colorForLabel(label) {
+      let hash = 0;
+      for (let i = 0; i < label.length; i++) hash = label.charCodeAt(i) + ((hash << 5) - hash);
+      return `hsl(${Math.abs(hash) % 360}, 85%, 55%)`;
+    }
+
+    function defaultAdj(dist) {
+      return { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, dist, scale: 1, skewX: 0, skewY: 0, bendH: 0, bendV: 0, opacity: 1 };
+    }
+
+    // --- Navigation ---
+    function analyzedPhotos() { return state.photos.filter((p) => p.depthGrid); }
+    function analyzedCount() { return analyzedPhotos().length; }
+
+    function updateStepperState() {
+      const hasModels = state.depthReady;
+      const hasPhotos = state.photos.length > 0;
+      const hasAnalyzed = analyzedCount() > 0;
+      stepBtns.forEach((btn) => {
+        const s = Number(btn.dataset.step);
+        btn.classList.toggle('active', s === state.step);
+        let enabled = s === 1;
+        if (s === 2) enabled = hasModels;
+        if (s === 3 || s === 4) enabled = hasModels && hasPhotos;
+        if (s === 5 || s === 6) enabled = hasModels && hasAnalyzed;
+        btn.disabled = !enabled;
+        btn.classList.toggle('done', enabled && s < state.step);
+      });
+    }
+
+    function goToStep(step) {
+      try {
+        state.step = step;
+        state.fullscreen3D = false;
+        fFullBtn.textContent = '⛶';
+
+        ['stageStep1', 'stageStep2', 'stageStep3', 'stageStep4', 'stage3D'].forEach((id) => $(id).classList.remove('active'));
+        if (step <= 4) $(`stageStep${step}`).classList.add('active');
+        else stage3D.classList.add('active');
+
+        deckStep3.classList.remove('active');
+        deckPrecision.classList.remove('active');
+
+        if (step === 3) {
+          thumbDeck.classList.remove('hidden');
+          deckStep3.classList.add('active');
+          renderStep3();
+        } else if (step === 5 || step === 6) {
+          thumbDeck.classList.remove('hidden');
+          deckPrecision.classList.add('active');
+          enter3DStep(step);
+        } else {
+          thumbDeck.classList.add('hidden');
+        }
+
+        if (step === 2) renderImportList();
+        if (step === 4) updateStep4UI();
+        updateStepperState();
+      } catch (err) {
+        logError(`Navigate Step ${step}`, err);
+      }
+    }
+
+    stepBtns.forEach((btn) => btn.addEventListener('click', () => { if (!btn.disabled) goToStep(Number(btn.dataset.step)); }));
+
+    // =========================================================================
+    // STEP 1: MODEL LOADING
+    // =========================================================================
+    async function loadPipelineWithFallback(task, modelId, label, extraOpts = {}) {
+      const opts = (dev) => ({
+        device: dev,
+        ...extraOpts,
+        progress_callback: (e) => {
+          if (e.status === 'progress_total') {
+            const pct = Math.round(e.progress);
+            s1Progress.style.width = `${pct}%`;
+            s1Status.textContent = `Downloading ${label} (${dev.toUpperCase()}): ${pct}%`;
+          }
+        }
+      });
+      try {
+        return await pipeline(task, modelId, opts(state.device));
+      } catch (err) {
+        if (state.device === 'webgpu') {
+          logError(`${label} WebGPU Fallback`, `${err.message} — retrying on WASM`);
+          state.device = 'wasm';
+          return await pipeline(task, modelId, opts('wasm'));
+        }
+        throw err;
+      }
+    }
+
+    function refreshStep1Button() {
+      const wantDet = optObjDet.checked;
+      const needDepth = !state.depthReady;
+      const needDet = wantDet && !state.detReady;
+      if (!needDepth && !needDet) {
+        loadModelsBtn.textContent = 'Models Ready ✓';
+        loadModelsBtn.disabled = true;
+        s1NextBtn.style.display = 'inline-flex';
+      } else {
+        loadModelsBtn.disabled = false;
+        loadModelsBtn.textContent = needDepth
+          ? (wantDet ? 'Load Depth + Detector' : 'Load Depth Model')
+          : 'Load Object Detector';
+        s1NextBtn.style.display = state.depthReady ? 'inline-flex' : 'none';
+      }
+    }
+
+    optObjDet.addEventListener('change', () => { state.objDetEnabled = optObjDet.checked; refreshStep1Button(); });
+
+    loadModelsBtn.addEventListener('click', async () => {
+      loadModelsBtn.disabled = true;
+      optObjDet.disabled = true;
+      optBackend.disabled = true;
+      state.objDetEnabled = optObjDet.checked;
+      try {
+        if (optBackend.value === 'wasm') state.device = 'wasm';
+        else {
+          const adapter = navigator.gpu ? await navigator.gpu.requestAdapter().catch(() => null) : null;
+          state.device = adapter ? 'webgpu' : 'wasm';
+        }
+        if (!state.depthReady) {
+          s1Progress.style.width = '5%';
+          s1Status.textContent = `Loading Depth Anything V2 (${state.device.toUpperCase()})…`;
+          state.depthEstimator = await loadPipelineWithFallback('depth-estimation', 'onnx-community/depth-anything-v2-small', 'Depth Anything V2', { dtype: 'q8' });
+          state.depthReady = true;
+        }
+        if (state.objDetEnabled && !state.detReady) {
+          s1Progress.style.width = '5%';
+          s1Status.textContent = `Loading Object Detector (${state.device.toUpperCase()})…`;
+          state.detector = await loadPipelineWithFallback('object-detection', 'Xenova/yolos-tiny', 'Object Detector');
+          state.detReady = true;
+        }
+        s1Progress.style.width = '100%';
+        s1Status.textContent = `Models ready on ${state.device.toUpperCase()}${state.detReady ? ' (Depth + Objects)' : ' (Depth only)'}.`;
+        updateStepperState();
+        refreshStep1Button();
+        showToast('Models loaded — ready to import');
+      } catch (err) {
+        s1Status.textContent = 'Model loading failed (tap ⚠ top-right for details).';
+        logError('Model Init', err);
+        loadModelsBtn.disabled = false;
+      } finally {
+        optObjDet.disabled = false;
+        optBackend.disabled = false;
+      }
+    });
+
+    s1NextBtn.addEventListener('click', () => goToStep(2));
+
+    // =========================================================================
+    // STEP 2: IMPORT & EXIF EXTRACTION
+    // =========================================================================
+    function decodeUserComment(raw) {
+      if (!raw) return '';
+      if (typeof raw === 'string') return raw;
+      const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+      return new TextDecoder('utf-8', { fatal: false }).decode(bytes).replace(/^(ASCII|UNICODE|JIS)\0+/i, '').replace(/\0/g, '').trim();
+    }
+
+    async function readPhotoPose(buffer, name) {
+      try {
+        const meta = await exifr.parse(buffer, { gps: true, exif: true, xmp: true });
+        if (!meta) return { hasGps: false, hasAngles: false, lat: 0, lon: 0, alt: 0, yaw: 0, pitch: 0, roll: 0, subjectDist: null, timestamp: 0 };
+
+        let yaw = meta.GPSImgDirection ?? meta.GimbalYawDegree ?? null;
+        let pitch = meta.GimbalPitchDegree ?? 0;
+        let roll = meta.GimbalRollDegree ?? 0;
+
+        const comment = decodeUserComment(meta.UserComment);
+        const yMatch = comment.match(/Yaw:\s*([-+]?\d*\.?\d+)/i);
+        const pMatch = comment.match(/Pitch:\s*([-+]?\d*\.?\d+)/i);
+        const rMatch = comment.match(/Roll:\s*([-+]?\d*\.?\d+)/i);
+        if (yMatch) yaw = parseFloat(yMatch[1]);
+        if (pMatch) pitch = parseFloat(pMatch[1]);
+        if (rMatch) roll = parseFloat(rMatch[1]);
+
+        const rawDist = typeof meta.SubjectDistance === 'number' ? meta.SubjectDistance : null;
+        const subjectDist = rawDist && rawDist >= MIN_DIST && rawDist <= MAX_DIST ? rawDist : null;
+        const dt = meta.DateTimeOriginal || meta.CreateDate || meta.ModifyDate;
+        const timestamp = dt instanceof Date ? dt.getTime() : 0;
+
+        return {
+          hasGps: typeof meta.latitude === 'number' && typeof meta.longitude === 'number',
+          lat: meta.latitude ?? 0,
+          lon: meta.longitude ?? 0,
+          alt: meta.GPSAltitude ?? 0,
+          hasAngles: yaw !== null,
+          yaw: yaw ?? 0,
+          pitch,
+          roll,
+          subjectDist,
+          timestamp
+        };
+      } catch (err) {
+        logError(`EXIF Read (${name})`, err);
+        return { hasGps: false, hasAngles: false, lat: 0, lon: 0, alt: 0, yaw: 0, pitch: 0, roll: 0, subjectDist: null, timestamp: 0 };
+      }
+    }
+
+    function mimeFromName(name) {
+      if (/\.png$/i.test(name)) return 'image/png';
+      if (/\.webp$/i.test(name)) return 'image/webp';
+      if (/\.bmp$/i.test(name)) return 'image/bmp';
+      return 'image/jpeg';
+    }
+
+    async function expandInputs(files) {
+      const entries = [];
+      for (const file of files) {
+        const isZip = /\.zip$/i.test(file.name) || file.type === 'application/zip' || file.type === 'application/x-zip-compressed';
+        if (isZip) {
+          try {
+            s2Status.textContent = `Unpacking ZIP: ${file.name}…`;
+            const zipBuf = await file.arrayBuffer();
+            const zip = await JSZip.loadAsync(zipBuf);
+            const names = Object.keys(zip.files)
+              .filter((k) => {
+                const entry = zip.files[k];
+                const base = k.split('/').pop();
+                return !entry.dir && !k.includes('__MACOSX/') && !base.startsWith('._') && IMAGE_EXT_RE.test(base);
+              })
+              .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
+            if (!names.length) {
+              logError(`ZIP (${file.name})`, 'No supported images found inside archive.');
+              continue;
+            }
+            for (const k of names) {
+              const buffer = await zip.files[k].async('arraybuffer');
+              const baseName = k.split('/').pop();
+              entries.push({ name: baseName, buffer, mime: mimeFromName(baseName) });
+            }
+          } catch (err) {
+            logError(`ZIP Unpack (${file.name})`, err);
+          }
+        } else if (file.type.startsWith('image/') || IMAGE_EXT_RE.test(file.name)) {
+          try {
+            const buffer = await file.arrayBuffer();
+            entries.push({ name: file.name, buffer, mime: file.type || mimeFromName(file.name) });
+          } catch (err) {
+            logError(`File Read (${file.name})`, err);
+          }
+        } else {
+          logError(`Skipped (${file.name})`, `Unsupported file type: ${file.type || 'unknown'}`);
+        }
+      }
+      return entries;
+    }
+
+    function makeThumbnail(img) {
+      const c = document.createElement('canvas');
+      const size = 128;
+      const ratio = Math.min(size / img.naturalWidth, size / img.naturalHeight, 1);
+      c.width = Math.max(1, Math.round(img.naturalWidth * ratio));
+      c.height = Math.max(1, Math.round(img.naturalHeight * ratio));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.72);
+    }
+
+    function renderImportList() {
+      importList.innerHTML = '';
+      if (!state.photos.length) {
+        s2Status.textContent = 'No photos imported yet.';
+        s2NextBtn.disabled = true;
+        s2ClearBtn.style.display = 'none';
+        return;
+      }
+      const gpsCount = state.photos.filter((p) => p.pose.hasGps).length;
+      const angCount = state.photos.filter((p) => p.pose.hasAngles).length;
+      s2Status.textContent = `${state.photos.length} photo(s) · GPS: ${gpsCount}/${state.photos.length} · Angles: ${angCount}/${state.photos.length}`;
+      s2NextBtn.disabled = false;
+      s2ClearBtn.style.display = 'inline-flex';
+
+      state.photos.forEach((p, idx) => {
+        const div = document.createElement('div');
+        div.className = 'import-item';
+        div.innerHTML = `
+          <img src="${p.thumbUrl}" alt="" />
+          <div class="import-meta">
+            <div class="import-name">#${idx + 1} ${p.name}</div>
+            <div class="badges">
+              <span class="badge ${p.pose.hasGps ? 'ok' : ''}">${p.pose.hasGps ? 'GPS ✓' : 'No GPS'}</span>
+              <span class="badge ${p.pose.hasAngles ? 'ok' : ''}">${p.pose.hasAngles ? `Y:${Math.round(p.pose.yaw)}° P:${Math.round(p.pose.pitch)}°` : 'No IMU'}</span>
+              ${p.pose.subjectDist ? `<span class="badge ok">D:${metricDisplay(p.pose.subjectDist).text}</span>` : ''}
+              ${p.depthGrid ? '<span class="badge ok">3D ✓</span>' : ''}
+            </div>
+          </div>`;
+        importList.appendChild(div);
+      });
+    }
+
+    async function handleImportFiles(files) {
+      if (!files.length) return;
+      uploadBtn.disabled = true;
+      zipBtn.disabled = true;
+      try {
+        const entries = await expandInputs(files);
+        let added = 0;
+        for (let i = 0; i < entries.length; i++) {
+          const { name, buffer, mime } = entries[i];
+          s2Status.textContent = `Importing ${i + 1}/${entries.length}: ${name}…`;
+          let objectUrl = null;
+          try {
+            const pose = await readPhotoPose(buffer, name);
+            const blob = new Blob([buffer], { type: mime });
+            objectUrl = URL.createObjectURL(blob);
+            const img = new Image();
+            img.src = objectUrl;
+            await img.decode();
+            const thumbUrl = makeThumbnail(img);
+
+            const initialDist = pose.subjectDist ?? (state.photos[0]?.adj.dist ?? DEFAULT_DIST);
+            state.photos.push({
+              id: crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`,
+              name,
+              img,
+              blob,
+              objectUrl,
+              thumbUrl,
+              pose,
+              gpsFix: { x: 0, y: 0, z: 0 },
+              detections: null,
+              depthGrid: null,
+              adj: defaultAdj(initialDist),
+              lastVisOpacity: 1,
+              pivot: null,
+              surfaceObj: null,
+              boxGroup: null
+            });
+            added++;
+          } catch (err) {
+            if (objectUrl) URL.revokeObjectURL(objectUrl);
+            logError(`Import ${name}`, err);
+          }
+        }
+        if (added > 0) {
+          state.activeIdx = 0;
+          state.s3Map.fitted = false;
+          autoSortPhotos(true);
+          renderImportList();
+          updateStepperState();
+          showToast(`Imported ${added} photo(s)`);
+        }
+      } catch (err) {
+        logError('Import Batch', err);
+      } finally {
+        uploadBtn.disabled = false;
+        zipBtn.disabled = false;
+      }
+    }
+
+    uploadBtn.addEventListener('click', () => { fileInput.value = ''; fileInput.click(); });
+    zipBtn.addEventListener('click', () => { zipInput.value = ''; zipInput.click(); });
+    const onFileChange = async (e) => {
+      const files = Array.from(e.target.files || []);
+      try { await handleImportFiles(files); } finally { e.target.value = ''; }
+    };
+    fileInput.addEventListener('change', onFileChange);
+    zipInput.addEventListener('change', onFileChange);
+
+    s2ClearBtn.addEventListener('click', () => { clearAllPhotos(); renderImportList(); updateStepperState(); });
+    s2NextBtn.addEventListener('click', () => goToStep(3));
+
+    function clearAllPhotos() {
+      state.photos.forEach((p) => { if (p.objectUrl) URL.revokeObjectURL(p.objectUrl); });
+      s3PhotoImg.removeAttribute('src');
+      disposeGroup(worldGroup);
+      state.photos = [];
+      state.activeIdx = 0;
+      state.autoTargetIdx = 0;
+      state.s3Map.fitted = false;
+      state.lastAlignUndo = null;
+    }
+
+    // =========================================================================
+    // COORDINATE HELPERS (GPS + STEP 3 FIX + STEP 5 PHOTO/COMPASS NUDGES)
+    // =========================================================================
+    function getGpsOrigin() { return state.photos.find((p) => p.pose.hasGps)?.pose || null; }
+
+    function gpsToLocalMeters(pose, origin) {
+      if (!pose.hasGps || !origin?.hasGps) return new THREE.Vector3(0, 0, 0);
+      const latRad = THREE.MathUtils.degToRad(origin.lat);
+      const east = (pose.lon - origin.lon) * 111320 * Math.cos(latRad);
+      const north = (pose.lat - origin.lat) * 110540;
+      const up = pose.alt - origin.alt;
+      return new THREE.Vector3(east, up, -north);
+    }
+
+    function getBaseSnappedPos(item) {
+      const raw = gpsToLocalMeters(item.pose, getGpsOrigin());
+      return new THREE.Vector3(raw.x + item.gpsFix.x, raw.y + item.gpsFix.y, raw.z + item.gpsFix.z);
+    }
+
+    function getEffectiveWorldPos(item) {
+      const base = getBaseSnappedPos(item);
+      return new THREE.Vector3(base.x + item.adj.x, base.y + item.adj.y, base.z + item.adj.z);
+    }
+
+    function setEffectiveWorldPosByAdj(item, targetVec) {
+      const base = getBaseSnappedPos(item);
+      item.adj.x = targetVec.x - base.x;
+      item.adj.y = targetVec.y - base.y;
+      item.adj.z = targetVec.z - base.z;
+    }
+
+    function setEffectiveWorldPosByGpsFix(item, targetVec) {
+      const raw = gpsToLocalMeters(item.pose, getGpsOrigin());
+      item.gpsFix.x = targetVec.x - raw.x - item.adj.x;
+      item.gpsFix.y = targetVec.y - raw.y - item.adj.y;
+      item.gpsFix.z = targetVec.z - raw.z - item.adj.z;
+    }
+
+    function getPhotoBasis(item) {
+      const eul = new THREE.Euler(
+        THREE.MathUtils.degToRad(item.pose.pitch + item.adj.pitch),
+        THREE.MathUtils.degToRad(-(item.pose.yaw + item.adj.yaw)),
+        THREE.MathUtils.degToRad(-(item.pose.roll + item.adj.roll)),
+        'YXZ'
+      );
+      const q = new THREE.Quaternion().setFromEuler(eul);
+      return {
+        right: new THREE.Vector3(1, 0, 0).applyQuaternion(q),
+        up: new THREE.Vector3(0, 1, 0).applyQuaternion(q),
+        forward: new THREE.Vector3(0, 0, -1).applyQuaternion(q)
+      };
+    }
+
+    // =========================================================================
+    // STEP 3: ORDER & HYBRID SPATIAL PREVIEW (PHOTO / 2D STITCH / GPS MAP)
+    // =========================================================================
+    function autoSortPhotos(silent = false) {
+      if (state.photos.length < 2) return;
+      try {
+        const anglePhotos = state.photos.filter((p) => p.pose.hasAngles);
+        const pts = state.photos.map((p) => {
+          const v = getEffectiveWorldPos(p);
+          return { p, x: v.x, z: -v.z, valid: p.pose.hasGps || p.gpsFix.x !== 0 || p.gpsFix.z !== 0 };
+        });
+        const validPts = pts.filter((t) => t.valid);
+        let method = 'filename';
+
+        if (validPts.length >= 2) {
+          const meanX = validPts.reduce((s, t) => s + t.x, 0) / validPts.length;
+          const meanZ = validPts.reduce((s, t) => s + t.z, 0) / validPts.length;
+          let cxx = 0, czz = 0, cxz = 0, maxR = 0;
+          for (const t of validPts) {
+            const dx = t.x - meanX, dz = t.z - meanZ;
+            cxx += dx * dx; czz += dz * dz; cxz += dx * dz;
+            maxR = Math.max(maxR, Math.hypot(dx, dz));
+          }
+          if (maxR > 1.5) {
+            const angle = 0.5 * Math.atan2(2 * cxz, cxx - czz);
+            const ux = Math.cos(angle), uz = Math.sin(angle);
+            pts.sort((a, b) => {
+              if (!a.valid && !b.valid) return a.p.name.localeCompare(b.p.name, undefined, { numeric: true });
+              if (!a.valid) return 1;
+              if (!b.valid) return -1;
+              return ((a.x - meanX) * ux + (a.z - meanZ) * uz) - ((b.x - meanX) * ux + (b.z - meanZ) * uz);
+            });
+            state.photos = pts.map((t) => t.p);
+            method = 'GPS path';
+          } else if (anglePhotos.length >= 2) {
+            sortByCircularYaw(); method = 'Compass Yaw';
+          }
+        } else if (anglePhotos.length >= 2) {
+          sortByCircularYaw(); method = 'Compass Yaw';
+        } else if (state.photos.every((p) => p.pose.timestamp > 0)) {
+          state.photos.sort((a, b) => a.pose.timestamp - b.pose.timestamp); method = 'EXIF Timestamp';
+        } else {
+          state.photos.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+        }
+        if (!silent) showToast(`Sorted by ${method}`);
+      } catch (err) {
+        logError('Auto-Sort', err);
+      }
+    }
+
+    function sortByCircularYaw() {
+      const withYaw = state.photos.map((p) => ({ p, y: p.pose.hasAngles ? (((p.pose.yaw + p.adj.yaw) % 360) + 360) % 360 : null }));
+      const valid = withYaw.filter((t) => t.y !== null).sort((a, b) => a.y - b.y);
+      const invalid = withYaw.filter((t) => t.y === null);
+      if (valid.length >= 2) {
+        let maxGap = -1, startIdx = 0;
+        for (let i = 0; i < valid.length; i++) {
+          const next = valid[(i + 1) % valid.length];
+          const gap = (next.y - valid[i].y + 360) % 360;
+          if (gap > maxGap) { maxGap = gap; startIdx = (i + 1) % valid.length; }
+        }
+        const ordered = [];
+        for (let i = 0; i < valid.length; i++) ordered.push(valid[(startIdx + i) % valid.length].p);
+        state.photos = [...ordered, ...invalid.map((t) => t.p)];
+      }
+    }
+
+    function setS3View(mode) {
+      state.s3View = mode;
+      s3SegBtns.forEach((b) => b.classList.toggle('active', b.dataset.s3 === mode));
+      s3PhotoView.classList.toggle('active', mode === 'photo');
+      s3StitchView.classList.toggle('active', mode === 'stitch');
+      s3MapView.classList.toggle('active', mode === 'map');
+      if (mode === 'photo') renderS3Photo();
+      if (mode === 'stitch') drawS3Stitch();
+      if (mode === 'map') {
+        if (!state.s3Map.fitted) fitS3Map();
+        else drawS3Map();
+      }
+    }
+
+    s3SegBtns.forEach((b) => b.addEventListener('click', () => setS3View(b.dataset.s3)));
+
+    function renderStep3() {
+      if (!state.photos.length) { goToStep(2); return; }
+      state.activeIdx = Math.max(0, Math.min(state.photos.length - 1, state.activeIdx));
+      renderS3Thumbs();
+      setS3View(state.s3View);
+    }
+
+    function renderS3Thumbs() {
+      s3ThumbStrip.innerHTML = '';
+      state.photos.forEach((p, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `thumb-item${idx === state.activeIdx ? ' active' : ''}`;
+        const hasExif = p.pose.hasGps || p.pose.hasAngles;
+        btn.innerHTML = `
+          <img src="${p.thumbUrl}" alt="" />
+          <span class="thumb-num">#${idx + 1}</span>
+          <span class="thumb-dot ${hasExif ? '' : 'no'}"></span>`;
+        btn.addEventListener('click', () => {
+          state.activeIdx = idx;
+          renderS3Thumbs();
+          if (state.s3View === 'photo') renderS3Photo();
+          if (state.s3View === 'stitch') drawS3Stitch();
+          if (state.s3View === 'map') drawS3Map();
+        });
+        s3ThumbStrip.appendChild(btn);
+      });
+      s3ThumbStrip.children[state.activeIdx]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+
+    function renderS3Photo() {
+      const p = state.photos[state.activeIdx];
+      if (!p) return;
+      s3PhotoImg.src = p.objectUrl;
+      const gpsTxt = p.pose.hasGps ? 'GPS ✓' : 'No GPS';
+      const angTxt = p.pose.hasAngles
+        ? `Y:${(p.pose.yaw + p.adj.yaw).toFixed(0)}° P:${(p.pose.pitch + p.adj.pitch).toFixed(0)}° R:${(p.pose.roll + p.adj.roll).toFixed(0)}°`
+        : 'No Angles';
+      s3PhotoMeta.textContent = `#${state.activeIdx + 1}/${state.photos.length} ${p.name} · ${gpsTxt} · ${angTxt}`;
+    }
+
+    (() => {
+      let sx = 0, sy = 0;
+      s3PhotoView.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; });
+      s3PhotoView.addEventListener('pointerup', (e) => {
+        const dx = e.clientX - sx, dy = e.clientY - sy;
+        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+          state.activeIdx = (state.activeIdx + (dx < 0 ? 1 : -1) + state.photos.length) % state.photos.length;
+          renderS3Thumbs();
+          renderS3Photo();
+        }
+      });
+      bindDoubleTap(s3PhotoView, () => setS3View('stitch'));
+    })();
+
+    function drawS3Stitch() {
+      try {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = s3StitchCanvas.clientWidth || 360;
+        const h = s3StitchCanvas.clientHeight || 360;
+        s3StitchCanvas.width = Math.round(w * dpr);
+        s3StitchCanvas.height = Math.round(h * dpr);
+        const ctx = s3StitchCanvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = '#070a10';
+        ctx.fillRect(0, 0, w, h);
+
+        const angled = state.photos.filter((p) => p.pose.hasAngles || p.adj.yaw !== 0 || p.adj.pitch !== 0);
+        const useExif = angled.length >= 2;
+        $('s3StitchInfo').textContent = useExif ? 'Yaw/Pitch/Roll stitch · Drag pan · Tap tile' : 'Sequence strip · Drag pan · Tap tile';
+
+        let sinSum = 0, cosSum = 0, pSum = 0;
+        for (const p of angled) {
+          const r = THREE.MathUtils.degToRad(p.pose.yaw + p.adj.yaw);
+          sinSum += Math.sin(r); cosSum += Math.cos(r);
+          pSum += p.pose.pitch + p.adj.pitch;
+        }
+        const meanYaw = angled.length ? THREE.MathUtils.radToDeg(Math.atan2(sinSum, cosSum)) : 0;
+        const meanPitch = angled.length ? pSum / angled.length : 0;
+
+        const baseW = Math.min(w, h) * 0.48;
+        const ppd = baseW / 58;
+        const z = state.s3Stitch.zoom;
+
+        ctx.save();
+        ctx.translate(w / 2 + state.s3Stitch.panX, h / 2 + state.s3Stitch.panY);
+        ctx.scale(z, z);
+
+        ctx.strokeStyle = 'rgba(148,163,184,0.15)';
+        ctx.lineWidth = 1 / z;
+        ctx.beginPath();
+        ctx.moveTo(-2000, 0); ctx.lineTo(2000, 0);
+        ctx.moveTo(0, -2000); ctx.lineTo(0, 2000);
+        ctx.stroke();
+
+        const rects = [];
+        const order = state.photos.map((p, idx) => ({ p, idx }))
+          .sort((a, b) => (a.idx === state.activeIdx ? 1 : b.idx === state.activeIdx ? -1 : a.idx - b.idx));
+
+        for (const { p, idx } of order) {
+          const aspect = p.img.naturalWidth / p.img.naturalHeight;
+          const tw = baseW, th = baseW / aspect;
+          let cx, cy, rot;
+          if (useExif && (p.pose.hasAngles || p.adj.yaw !== 0 || p.adj.pitch !== 0)) {
+            cx = wrap180((p.pose.yaw + p.adj.yaw) - meanYaw) * ppd;
+            cy = -((p.pose.pitch + p.adj.pitch) - meanPitch) * ppd;
+            rot = THREE.MathUtils.degToRad(-(p.pose.roll + p.adj.roll));
+          } else {
+            cx = (idx - (state.photos.length - 1) / 2) * (tw * 0.78);
+            cy = 0; rot = 0;
+          }
+
+          const isActive = idx === state.activeIdx;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(rot);
+          ctx.globalAlpha = isActive ? 0.92 : 0.62;
+          ctx.drawImage(p.img, -tw / 2, -th / 2, tw, th);
+
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = isActive ? '#3b82f6' : 'rgba(255,255,255,0.35)';
+          ctx.lineWidth = (isActive ? 2.5 : 1) / z;
+          ctx.strokeRect(-tw / 2, -th / 2, tw, th);
+
+          const fs = 12 / z;
+          ctx.font = `700 ${fs}px system-ui, sans-serif`;
+          ctx.fillStyle = isActive ? '#3b82f6' : 'rgba(0,0,0,0.75)';
+          ctx.fillRect(-tw / 2 + 4 / z, -th / 2 + 4 / z, fs * 2.2, fs * 1.45);
+          ctx.fillStyle = '#fff';
+          ctx.fillText(`#${idx + 1}`, -tw / 2 + 8 / z, -th / 2 + 4 / z + fs * 1.1);
+          ctx.restore();
+
+          rects.push({ idx, cx, cy, tw, th });
+        }
+
+        ctx.restore();
+        state.s3Stitch.rects = rects;
+      } catch (err) {
+        logError('2D Stitch Render', err);
+      }
+    }
+
+    function fitS3Map() {
+      const w = s3MapCanvas.clientWidth || 360;
+      const h = s3MapCanvas.clientHeight || 360;
+      const pts = state.photos.map((p) => { const v = getEffectiveWorldPos(p); return { e: v.x, n: -v.z }; });
+      if (!pts.length) return;
+      const minE = Math.min(...pts.map((t) => t.e)), maxE = Math.max(...pts.map((t) => t.e));
+      const minN = Math.min(...pts.map((t) => t.n)), maxN = Math.max(...pts.map((t) => t.n));
+      const span = Math.max(2, maxE - minE, maxN - minN);
+
+      state.s3Map.midE = (minE + maxE) / 2;
+      state.s3Map.midN = (minN + maxN) / 2;
+      state.s3Map.pxPerM = (Math.min(w, h) * 0.52) / span;
+      state.s3Map.panX = 0; state.s3Map.panY = 0; state.s3Map.zoom = 1;
+      state.s3Map.fitted = true;
+      drawS3Map();
+    }
+
+    function drawS3Map() {
+      try {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = s3MapCanvas.clientWidth || 360;
+        const h = s3MapCanvas.clientHeight || 360;
+        s3MapCanvas.width = Math.round(w * dpr);
+        s3MapCanvas.height = Math.round(h * dpr);
+        const ctx = s3MapCanvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = '#070a10';
+        ctx.fillRect(0, 0, w, h);
+
+        const origin = getGpsOrigin();
+        const pts = state.photos.map((p, idx) => {
+          const raw = gpsToLocalMeters(p.pose, origin);
+          const eff = getEffectiveWorldPos(p);
+          const moved = Math.hypot(eff.x - raw.x, eff.z - raw.z) > 0.01;
+          return { p, idx, rawE: raw.x, rawN: -raw.z, e: eff.x, n: -eff.z, moved };
+        });
+
+        const minE = Math.min(...pts.map((t) => t.e)), maxE = Math.max(...pts.map((t) => t.e));
+        const minN = Math.min(...pts.map((t) => t.n)), maxN = Math.max(...pts.map((t) => t.n));
+        const spanM = Math.hypot(maxE - minE, maxN - minN);
+        const activePt = pts[state.activeIdx], firstPt = pts[0];
+        const distTo1 = (activePt && firstPt && state.activeIdx > 0) ? Math.hypot(activePt.e - firstPt.e, activePt.n - firstPt.n) : null;
+
+        const hint = state.s3Map.moveMode ? 'Drag marker · ' : '';
+        const dTxt = distTo1 !== null ? ` · #${state.activeIdx + 1}→#1: ${metricDisplay(distTo1).text}` : '';
+        $('s3MapInfo').textContent = `${hint}Span: ${metricDisplay(spanM).text}${dTxt} · N↑`;
+
+        const { midE, midN, pxPerM, panX, panY, zoom } = state.s3Map;
+        const effPxPerM = pxPerM * zoom;
+
+        ctx.save();
+        ctx.translate(w / 2 + panX, h / 2 + panY);
+        ctx.scale(zoom, zoom);
+
+        ctx.strokeStyle = 'rgba(148,163,184,0.14)';
+        ctx.lineWidth = 1 / zoom;
+        for (const frac of [0.25, 0.5, 0.75]) {
+          ctx.beginPath(); ctx.arc(0, 0, Math.min(w, h) * frac * 0.5, 0, Math.PI * 2); ctx.stroke();
+        }
+
+        if (pts.length >= 2) {
+          ctx.strokeStyle = 'rgba(59,130,246,0.5)';
+          ctx.setLineDash([5 / zoom, 4 / zoom]);
+          ctx.lineWidth = 2 / zoom;
+          ctx.beginPath();
+          pts.forEach((t, i) => {
+            const x = (t.e - midE) * pxPerM, y = -(t.n - midN) * pxPerM;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        for (const t of pts) {
+          if (!t.moved) continue;
+          const rx = (t.rawE - midE) * pxPerM, ry = -(t.rawN - midN) * pxPerM;
+          const x = (t.e - midE) * pxPerM, y = -(t.n - midN) * pxPerM;
+          ctx.strokeStyle = 'rgba(248,113,113,0.45)';
+          ctx.setLineDash([3 / zoom, 3 / zoom]);
+          ctx.lineWidth = 1.2 / zoom;
+          ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(x, y); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = 'rgba(248,113,113,0.55)';
+          ctx.beginPath(); ctx.arc(rx, ry, 3 / zoom, 0, Math.PI * 2); ctx.fill();
+        }
+
+        const dots = [];
+        const coneLen = 46 / zoom;
+        const drawOrder = pts.slice().sort((a, b) => (a.idx === state.activeIdx ? 1 : b.idx === state.activeIdx ? -1 : a.idx - b.idx));
+
+        for (const t of drawOrder) {
+          const x = (t.e - midE) * pxPerM, y = -(t.n - midN) * pxPerM;
+          const isActive = t.idx === state.activeIdx;
+          const isSnapTarget = t.idx === state.s3Map.snapTargetIdx;
+
+          if (t.p.pose.hasAngles || t.p.adj.yaw !== 0) {
+            const rad = THREE.MathUtils.degToRad((t.p.pose.yaw + t.p.adj.yaw) - 90);
+            const halfFov = THREE.MathUtils.degToRad(26);
+            ctx.fillStyle = isActive ? 'rgba(59,130,246,0.38)' : 'rgba(56,189,248,0.16)';
+            ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, coneLen, rad - halfFov, rad + halfFov); ctx.closePath(); ctx.fill();
+          }
+
+          if (isSnapTarget) {
+            ctx.strokeStyle = '#2dd4bf';
+            ctx.lineWidth = 2.5 / zoom;
+            ctx.beginPath(); ctx.arc(x, y, 18 / zoom, 0, Math.PI * 2); ctx.stroke();
+          }
+
+          const r = (isActive ? 13 : 10) / zoom;
+          ctx.fillStyle = isActive ? '#3b82f6' : (t.moved ? '#0f766e' : '#1e293b');
+          ctx.strokeStyle = isActive ? '#fff' : '#60a5fa';
+          ctx.lineWidth = 2 / zoom;
+          ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+          ctx.fillStyle = '#fff';
+          ctx.font = `700 ${11 / zoom}px system-ui, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(t.idx + 1), x, y + 0.5 / zoom);
+
+          dots.push({ idx: t.idx, x, y, e: t.e, n: t.n });
+        }
+
+        ctx.restore();
+        state.s3Map.dots = dots;
+
+        const barMeters = niceStep(88 / Math.max(effPxPerM, 1e-4));
+        const barPx = Math.min(w * 0.45, Math.max(24, barMeters * effPxPerM));
+        const bx = 14, by = h - 52;
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(bx, by - 5); ctx.lineTo(bx, by); ctx.lineTo(bx + barPx, by); ctx.lineTo(bx + barPx, by - 5);
+        ctx.stroke();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '600 11px system-ui, sans-serif';
+        ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+        ctx.fillText(metricDisplay(barMeters).text, bx, by - 6);
+      } catch (err) {
+        logError('GPS Map Render', err);
+      }
+    }
+
+    // Pan/Tap for 2D Stitch
+    (() => {
+      let dragging = false, sx = 0, sy = 0, ox = 0, oy = 0, moved = false;
+      s3StitchCanvas.addEventListener('pointerdown', (e) => {
+        dragging = true; moved = false; sx = e.clientX; sy = e.clientY;
+        ox = state.s3Stitch.panX; oy = state.s3Stitch.panY;
+        s3StitchCanvas.setPointerCapture(e.pointerId);
+      });
+      s3StitchCanvas.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - sx, dy = e.clientY - sy;
+        if (Math.hypot(dx, dy) > 6) moved = true;
+        state.s3Stitch.panX = ox + dx; state.s3Stitch.panY = oy + dy;
+        drawS3Stitch();
+      });
+      s3StitchCanvas.addEventListener('pointerup', (e) => {
+        dragging = false;
+        if (!moved) {
+          const rect = s3StitchCanvas.getBoundingClientRect();
+          const wx = (e.clientX - rect.left - rect.width / 2 - state.s3Stitch.panX) / state.s3Stitch.zoom;
+          const wy = (e.clientY - rect.top - rect.height / 2 - state.s3Stitch.panY) / state.s3Stitch.zoom;
+          for (let i = state.s3Stitch.rects.length - 1; i >= 0; i--) {
+            const r = state.s3Stitch.rects[i];
+            if (Math.abs(wx - r.cx) <= r.tw / 2 && Math.abs(wy - r.cy) <= r.th / 2) {
+              state.activeIdx = r.idx; renderS3Thumbs(); drawS3Stitch(); break;
+            }
+          }
+        }
+      });
+      s3StitchCanvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        state.s3Stitch.zoom = Math.min(6, Math.max(0.25, state.s3Stitch.zoom * (e.deltaY < 0 ? 1.15 : 0.87)));
+        drawS3Stitch();
+      }, { passive: false });
+    })();
+
+    // Pan + Drag-to-Move Marker + Magnetic Snap for GPS Map
+    (() => {
+      let mode = 'none', dragIdx = -1, sx = 0, sy = 0, ox = 0, oy = 0, moved = false;
+
+      function screenToMapWorld(clientX, clientY) {
+        const rect = s3MapCanvas.getBoundingClientRect();
+        const wx = (clientX - rect.left - rect.width / 2 - state.s3Map.panX) / state.s3Map.zoom;
+        const wy = (clientY - rect.top - rect.height / 2 - state.s3Map.panY) / state.s3Map.zoom;
+        return { wx, wy };
+      }
+
+      function hitTestMarker(wx, wy, hitPx = 26) {
+        let best = -1, bestD = hitPx / state.s3Map.zoom;
+        for (const d of state.s3Map.dots) {
+          const dist = Math.hypot(wx - d.x, wy - d.y);
+          if (dist < bestD) { bestD = dist; best = d.idx; }
+        }
+        return best;
+      }
+
+      s3MapCanvas.addEventListener('pointerdown', (e) => {
+        const { wx, wy } = screenToMapWorld(e.clientX, e.clientY);
+        sx = e.clientX; sy = e.clientY; ox = state.s3Map.panX; oy = state.s3Map.panY; moved = false;
+        s3MapCanvas.setPointerCapture(e.pointerId);
+        const hit = hitTestMarker(wx, wy, 28);
+        if (state.s3Map.moveMode && hit >= 0) {
+          mode = 'marker'; dragIdx = hit; state.activeIdx = hit; renderS3Thumbs();
+        } else {
+          mode = 'pan'; dragIdx = -1;
+        }
+      });
+
+      s3MapCanvas.addEventListener('pointermove', (e) => {
+        if (mode === 'none') return;
+        const dx = e.clientX - sx, dy = e.clientY - sy;
+        if (Math.hypot(dx, dy) > 5) moved = true;
+        if (mode === 'pan') {
+          state.s3Map.panX = ox + dx; state.s3Map.panY = oy + dy; drawS3Map();
+        } else if (mode === 'marker' && dragIdx >= 0) {
+          try {
+            const { wx, wy } = screenToMapWorld(e.clientX, e.clientY);
+            const { midE, midN, pxPerM, zoom } = state.s3Map;
+            let newE = midE + wx / pxPerM, newN = midN - wy / pxPerM;
+            let snapIdx = -1;
+            const snapThresh = 16 / zoom;
+            for (const d of state.s3Map.dots) {
+              if (d.idx === dragIdx) continue;
+              if (Math.hypot(wx - d.x, wy - d.y) < snapThresh) { newE = d.e; newN = d.n; snapIdx = d.idx; break; }
+            }
+            if (snapIdx !== state.s3Map.snapTargetIdx && snapIdx >= 0) navigator.vibrate?.(10);
+            state.s3Map.snapTargetIdx = snapIdx;
+
+            const item = state.photos[dragIdx];
+            const cur = getEffectiveWorldPos(item);
+            setEffectiveWorldPosByGpsFix(item, new THREE.Vector3(newE, cur.y, -newN));
+            if (item.pivot) applyPivotTransform(item);
+            drawS3Map();
+          } catch (err) { logError('Map Marker Drag', err); }
+        }
+      });
+
+      s3MapCanvas.addEventListener('pointerup', (e) => {
+        if (mode === 'pan' && !moved) {
+          const { wx, wy } = screenToMapWorld(e.clientX, e.clientY);
+          const hit = hitTestMarker(wx, wy, 26);
+          if (hit >= 0) { state.activeIdx = hit; renderS3Thumbs(); drawS3Map(); }
+        }
+        if (mode === 'marker' && state.s3Map.snapTargetIdx >= 0) {
+          showToast(`Snapped #${dragIdx + 1} onto #${state.s3Map.snapTargetIdx + 1}`, 1500);
+        }
+        mode = 'none'; dragIdx = -1; state.s3Map.snapTargetIdx = -1; drawS3Map();
+      });
+
+      s3MapCanvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        state.s3Map.zoom = Math.min(12, Math.max(0.2, state.s3Map.zoom * (e.deltaY < 0 ? 1.15 : 0.87)));
+        drawS3Map();
+      }, { passive: false });
+    })();
+
+    s3MapMoveBtn.addEventListener('click', () => {
+      state.s3Map.moveMode = !state.s3Map.moveMode;
+      s3MapMoveBtn.textContent = `Move: ${state.s3Map.moveMode ? 'On' : 'Off'}`;
+      s3MapMoveBtn.classList.toggle('on', state.s3Map.moveMode);
+      drawS3Map();
+    });
+
+    $('s3MapSnapAllBtn').addEventListener('click', () => {
+      try {
+        if (state.photos.length < 2) return;
+        const target = getEffectiveWorldPos(state.photos[0]);
+        state.photos.forEach((p) => {
+          p.adj.x = 0; p.adj.y = 0; p.adj.z = 0;
+          setEffectiveWorldPosByGpsFix(p, target);
+          if (p.pivot) applyPivotTransform(p);
+        });
+        fitS3Map();
+        showToast('All photos snapped to #1 (same-spot)');
+      } catch (err) { logError('Snap All', err); }
+    });
+
+    $('s3MapSnapPrevBtn').addEventListener('click', () => {
+      try {
+        if (state.activeIdx <= 0) { showToast('Select photo #2 or later'); return; }
+        const prev = state.photos[state.activeIdx - 1];
+        const curr = state.photos[state.activeIdx];
+        curr.adj.x = 0; curr.adj.y = 0; curr.adj.z = 0;
+        setEffectiveWorldPosByGpsFix(curr, getEffectiveWorldPos(prev));
+        if (curr.pivot) applyPivotTransform(curr);
+        drawS3Map();
+        showToast(`Snapped #${state.activeIdx + 1} → #${state.activeIdx}`);
+      } catch (err) { logError('Snap Prev', err); }
+    });
+
+    $('s3MapResetGpsBtn').addEventListener('click', () => {
+      try {
+        state.photos.forEach((p) => {
+          p.gpsFix = { x: 0, y: 0, z: 0 };
+          p.adj.x = 0; p.adj.y = 0; p.adj.z = 0;
+          if (p.pivot) applyPivotTransform(p);
+        });
+        fitS3Map();
+        showToast('Restored raw EXIF GPS positions');
+      } catch (err) { logError('Reset GPS', err); }
+    });
+
+    $('s3StitchZoomIn').addEventListener('click', () => { state.s3Stitch.zoom = Math.min(6, state.s3Stitch.zoom * 1.25); drawS3Stitch(); });
+    $('s3StitchZoomOut').addEventListener('click', () => { state.s3Stitch.zoom = Math.max(0.25, state.s3Stitch.zoom * 0.8); drawS3Stitch(); });
+    $('s3StitchFit').addEventListener('click', () => { state.s3Stitch.panX = 0; state.s3Stitch.panY = 0; state.s3Stitch.zoom = 1; drawS3Stitch(); });
+
+    $('s3MapZoomIn').addEventListener('click', () => { state.s3Map.zoom = Math.min(12, state.s3Map.zoom * 1.3); drawS3Map(); });
+    $('s3MapZoomOut').addEventListener('click', () => { state.s3Map.zoom = Math.max(0.2, state.s3Map.zoom * 0.77); drawS3Map(); });
+    $('s3MapFit').addEventListener('click', () => fitS3Map());
+
+    function moveActivePhoto(delta) {
+      const i = state.activeIdx, j = i + delta;
+      if (j < 0 || j >= state.photos.length) return;
+      [state.photos[i], state.photos[j]] = [state.photos[j], state.photos[i]];
+      state.activeIdx = j;
+      renderStep3();
+    }
+    $('s3MoveLeft').addEventListener('click', () => moveActivePhoto(-1));
+    $('s3MoveRight').addEventListener('click', () => moveActivePhoto(1));
+    $('s3AutoSort').addEventListener('click', () => { autoSortPhotos(false); state.activeIdx = 0; renderStep3(); });
+    $('s3DeleteBtn').addEventListener('click', () => {
+      const removed = state.photos.splice(state.activeIdx, 1)[0];
+      if (removed?.objectUrl) URL.revokeObjectURL(removed.objectUrl);
+      if (removed?.pivot) { worldGroup.remove(removed.pivot); disposeGroup(removed.pivot); }
+      state.activeIdx = Math.max(0, Math.min(state.photos.length - 1, state.activeIdx));
+      state.s3Map.fitted = false;
+      updateStepperState();
+      if (!state.photos.length) goToStep(2);
+      else renderStep3();
+    });
+    $('s3NextBtn').addEventListener('click', () => goToStep(4));
+
+    // =========================================================================
+    // STEP 4: BATCH 2.5D ANALYSIS
+    // =========================================================================
+    function extractDepthGrid(depthRawImage) {
+      const w = depthRawImage.width, h = depthRawImage.height, c = depthRawImage.channels || 1;
+      const src = depthRawImage.data;
+      const gray = new Uint8ClampedArray(w * h);
+      for (let i = 0; i < w * h; i++) gray[i] = src[i * c];
+      return { data: gray, width: w, height: h };
+    }
+
+    function pendingAnalysisList() {
+      return state.photos.filter((p) => !p.depthGrid || (state.objDetEnabled && state.detReady && !p.detections));
+    }
+
+    function updateStep4UI() {
+      const pending = pendingAnalysisList();
+      const done = state.photos.length - pending.length;
+      s4Progress.style.width = `${state.photos.length ? Math.round((done / state.photos.length) * 100) : 0}%`;
+      if (state.analyzing) return;
+      if (!pending.length && state.photos.length > 0) {
+        s4Status.textContent = `All ${state.photos.length} photo(s) analyzed (cached).`;
+        s4Eta.textContent = '';
+        s4StartBtn.style.display = 'none';
+        s4DoneRow.style.display = 'flex';
+      } else {
+        s4Status.textContent = `${pending.length} of ${state.photos.length} photo(s) need 2.5D analysis${state.objDetEnabled && state.detReady ? ' + Object Detection' : ''}.`;
+        s4Eta.textContent = done > 0 ? `${done} already cached and will be skipped.` : '';
+        s4StartBtn.style.display = 'inline-flex';
+        s4StartBtn.disabled = false;
+        s4DoneRow.style.display = analyzedCount() > 0 ? 'flex' : 'none';
+      }
+    }
+
+    s4StartBtn.addEventListener('click', async () => {
+      if (state.analyzing || !state.depthEstimator) return;
+      const queue = pendingAnalysisList();
+      if (!queue.length) { updateStep4UI(); return; }
+
+      state.analyzing = true;
+      state.cancelAnalysis = false;
+      s4StartBtn.style.display = 'none';
+      s4CancelBtn.style.display = 'inline-flex';
+      s4DoneRow.style.display = 'none';
+
+      const tStart = performance.now();
+      let completed = 0;
+      try {
+        for (let i = 0; i < queue.length; i++) {
+          if (state.cancelAnalysis) { showToast('Analysis cancelled'); break; }
+          const item = queue[i];
+          s4Preview.src = item.thumbUrl;
+          s4Preview.style.display = 'block';
+          try {
+            if (state.objDetEnabled && state.detector && !item.detections) {
+              s4Status.textContent = `[${i + 1}/${queue.length}] ${item.name}: Detecting objects…`;
+              item.detections = await state.detector(item.objectUrl, { threshold: 0.1 });
+            }
+            if (state.cancelAnalysis) break;
+            if (!item.depthGrid) {
+              s4Status.textContent = `[${i + 1}/${queue.length}] ${item.name}: Generating 2.5D depth…`;
+              const depthOut = await state.depthEstimator(item.objectUrl);
+              item.depthGrid = extractDepthGrid(depthOut.depth);
+            }
+            completed++;
+            const elapsed = (performance.now() - tStart) / 1000;
+            const rem = Math.max(0, Math.round((elapsed / completed) * (queue.length - completed)));
+            s4Eta.textContent = `Elapsed ${elapsed.toFixed(1)}s · Est. remaining ~${rem}s`;
+            const totalDone = state.photos.length - pendingAnalysisList().length;
+            s4Progress.style.width = `${Math.round((totalDone / state.photos.length) * 100)}%`;
+            updateStepperState();
+          } catch (err) {
+            logError(`Analyze ${item.name}`, err);
+          }
+        }
+      } finally {
+        state.analyzing = false;
+        s4CancelBtn.style.display = 'none';
+        s4Preview.style.display = 'none';
+        updateStepperState();
+        updateStep4UI();
+        if (!state.cancelAnalysis && analyzedCount() > 0) showToast('2.5D analysis complete');
+      }
+    });
+
+    s4CancelBtn.addEventListener('click', () => { state.cancelAnalysis = true; });
+    $('s4GoAlignBtn').addEventListener('click', () => goToStep(5));
+    $('s4Go3dBtn').addEventListener('click', () => goToStep(6));
+
+    // =========================================================================
+    // THREE.JS ENGINE (IN-PLACE SCALE, SKEW & BEND GEOMETRY)
+    // =========================================================================
+    let renderer, scene, camera, controls, worldGroup;
+
+    function initThree() {
+      try {
+        renderer = new THREE.WebGLRenderer({ canvas: threeCanvas, alpha: true, antialias: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        scene = new THREE.Scene();
+        camera = new THREE.PerspectiveCamera(PHOTO_FOV, 1, 0.01, 250);
+        controls = new OrbitControls(camera, threeCanvas);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.08;
+
+        worldGroup = new THREE.Group();
+        scene.add(worldGroup);
+
+        (function animate() {
+          requestAnimationFrame(animate);
+          if (state.step === 5 || state.step === 6) {
+            controls.update();
+            renderer.render(scene, camera);
+          }
+        })();
+      } catch (err) {
+        logError('Three.js Init', err);
+      }
+    }
+
+    function disposeGroup(group) {
+      if (!group) return;
+      group.traverse((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); });
+        }
+      });
+      while (group.children.length) group.remove(group.children[0]);
+    }
+
+    function sampleDepth(grid, u, v) {
+      const x = Math.min(grid.width - 1, Math.max(0, Math.round(u * (grid.width - 1))));
+      const y = Math.min(grid.height - 1, Math.max(0, Math.round(v * (grid.height - 1))));
+      return grid.data[y * grid.width + x] / 255;
+    }
+
+    function sampleImagePixels(img, size) {
+      const c = document.createElement('canvas');
+      c.width = size; c.height = size;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, size, size);
+      return { data: ctx.getImageData(0, 0, size, size).data, size };
+    }
+
+    function applyPivotTransform(item) {
+      if (!item?.pivot) return;
+      item.pivot.position.copy(getEffectiveWorldPos(item));
+      item.pivot.rotation.order = 'YXZ';
+      item.pivot.rotation.set(
+        THREE.MathUtils.degToRad(item.pose.pitch + item.adj.pitch),
+        THREE.MathUtils.degToRad(-(item.pose.yaw + item.adj.yaw)),
+        THREE.MathUtils.degToRad(-(item.pose.roll + item.adj.roll))
+      );
+    }
+
+    // Transform a normalized photo point (u, v) through scale, depth, skew, and cylindrical bend
+    function computeWarpedVertex(item, u, v, planeW, planeH, skewX, skewY, useBendH, radH, useBendV, radV) {
+      let px = (u - 0.5) * planeW;
+      let py = (0.5 - v) * planeH;
+      let pz = (sampleDepth(item.depthGrid, u, v) - 0.5) * state.depthRelief * planeH;
+
+      if (skewX !== 0 || skewY !== 0) {
+        const sx = px + skewX * py;
+        const sy = py + skewY * px;
+        px = sx; py = sy;
+      }
+      if (useBendH) {
+        const ang = px / radH;
+        const r = radH - pz;
+        px = r * Math.sin(ang);
+        pz = radH - r * Math.cos(ang);
+      }
+      if (useBendV) {
+        const ang = py / radV;
+        const r = radV - pz;
+        py = r * Math.sin(ang);
+        pz = radV - r * Math.cos(ang);
+      }
+      return [px, py, pz];
+    }
+
+    // Fast 60fps in-place vertex update for Scale, Dist, Depth, Skew X/Y, Bend H/V
+    function updatePhotoGeometry(item) {
+      if (!item?.surfaceObj || !item.depthGrid) return;
+      const geo = item.surfaceObj.geometry;
+      const pos = geo.attributes.position;
+      const segs = item.surfaceObj.userData.segs;
+
+      const dist = item.adj.dist;
+      const scale = item.adj.scale;
+      const planeH = 2 * dist * Math.tan(THREE.MathUtils.degToRad(PHOTO_FOV / 2)) * scale;
+      const planeW = planeH * (item.img.naturalWidth / item.img.naturalHeight);
+
+      const skewX = item.adj.skewX;
+      const skewY = item.adj.skewY;
+      const thetaH = THREE.MathUtils.degToRad(item.adj.bendH);
+      const thetaV = THREE.MathUtils.degToRad(item.adj.bendV);
+      const useBendH = Math.abs(thetaH) > 1e-4;
+      const useBendV = Math.abs(thetaV) > 1e-4;
+      const radH = useBendH ? planeW / thetaH : 0;
+      const radV = useBendV ? planeH / thetaV : 0;
+
+      let idx = 0;
+      for (let iy = 0; iy <= segs; iy++) {
+        const v = iy / segs;
+        for (let ix = 0; ix <= segs; ix++) {
+          const u = ix / segs;
+          const [px, py, pz] = computeWarpedVertex(item, u, v, planeW, planeH, skewX, skewY, useBendH, radH, useBendV, radV);
+          pos.setXYZ(idx++, px, py, pz);
+        }
+      }
+      pos.needsUpdate = true;
+      geo.computeBoundingSphere();
+
+      item.surfaceObj.position.set(0, 0, -dist);
+      if (item.surfaceObj.isPoints) {
+        const basePt = planeH / segs;
+        item.surfaceObj.userData.basePointSize = basePt;
+        item.surfaceObj.material.size = Math.max(0.002, basePt * state.pointSizeMult);
+      }
+
+      if (item.boxGroup) updatePhotoBoxes(item, planeW, planeH);
+    }
+
+    function updatePhotoBoxes(item, planeW, planeH) {
+      disposeGroup(item.boxGroup);
+      if (!item.detections?.length) return;
+      const dist = item.adj.dist;
+      const filtered = item.detections.filter((d) => d.score >= state.objThresh);
+      for (const { label, box } of filtered) {
+        const u1 = box.xmin / item.img.naturalWidth;
+        const u2 = box.xmax / item.img.naturalWidth;
+        const v1 = box.ymin / item.img.naturalHeight;
+        const v2 = box.ymax / item.img.naturalHeight;
+
+        const bw = (u2 - u1) * planeW;
+        const bh = (v2 - v1) * planeH;
+        const cx = ((u1 + u2) / 2 - 0.5) * planeW;
+        const cy = (0.5 - (v1 + v2) / 2) * planeH;
+        const cd = sampleDepth(item.depthGrid, (u1 + u2) / 2, (v1 + v2) / 2);
+        const cz = -dist + (cd - 0.5) * state.depthRelief * planeH;
+        const bd = Math.max(planeH * 0.03, state.depthRelief * planeH * 0.25);
+
+        const boxGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(bw, bh, bd));
+        const boxMat = new THREE.LineBasicMaterial({ color: new THREE.Color(colorForLabel(label)) });
+        const boxLines = new THREE.LineSegments(boxGeo, boxMat);
+        boxLines.visible = state.showObjects;
+        boxLines.position.set(cx, cy, cz);
+        item.boxGroup.add(boxLines);
+      }
+    }
+
+    function buildPhotoPivot(item) {
+      if (!item.depthGrid) return null;
+      if (item.pivot) {
+        worldGroup.remove(item.pivot);
+        disposeGroup(item.pivot);
+        item.pivot = null;
+        item.surfaceObj = null;
+        item.boxGroup = null;
+      }
+
+      const pivot = new THREE.Group();
+      item.pivot = pivot;
+      applyPivotTransform(item);
+
+      if (analyzedCount() > 1) {
+        const ms = Math.max(0.015, item.adj.dist * 0.03);
+        const cone = new THREE.Mesh(
+          new THREE.ConeGeometry(ms, ms * 2.1, 4),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true })
+        );
+        cone.rotation.x = Math.PI / 2;
+        pivot.add(cone);
+      }
+
+      const segs = analyzedCount() > 2 ? 64 : 96;
+      const geo = new THREE.PlaneGeometry(1, 1, segs, segs);
+
+      let surface;
+      if (state.pointCloudOn) {
+        const pixels = sampleImagePixels(item.img, segs + 1);
+        const colors = new Float32Array(geo.attributes.position.count * 3);
+        const tmpCol = new THREE.Color();
+        let idx = 0;
+        for (let iy = 0; iy <= segs; iy++) {
+          for (let ix = 0; ix <= segs; ix++) {
+            const pIdx = (iy * pixels.size + ix) * 4;
+            tmpCol.setRGB(pixels.data[pIdx] / 255, pixels.data[pIdx + 1] / 255, pixels.data[pIdx + 2] / 255, THREE.SRGBColorSpace);
+            colors[idx * 3] = tmpCol.r;
+            colors[idx * 3 + 1] = tmpCol.g;
+            colors[idx * 3 + 2] = tmpCol.b;
+            idx++;
+          }
+        }
+        geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        const mat = new THREE.PointsMaterial({
+          size: 0.02,
+          sizeAttenuation: true,
+          vertexColors: true,
+          transparent: true,
+          opacity: 1
+        });
+        surface = new THREE.Points(geo, mat);
+      } else {
+        const tex = new THREE.Texture(item.img);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.needsUpdate = true;
+        const mat = new THREE.MeshBasicMaterial({
+          map: tex,
+          transparent: true,
+          opacity: 1,
+          wireframe: state.wireframeOn,
+          side: THREE.DoubleSide
+        });
+        surface = new THREE.Mesh(geo, mat);
+      }
+
+      surface.userData.isDepthSurface = true;
+      surface.userData.segs = segs;
+      item.surfaceObj = surface;
+      pivot.add(surface);
+
+      const boxGroup = new THREE.Group();
+      item.boxGroup = boxGroup;
+      pivot.add(boxGroup);
+
+      updatePhotoGeometry(item);
+      worldGroup.add(pivot);
+      return pivot;
+    }
+
+    function rebuildAll3D() {
+      try {
+        disposeGroup(worldGroup);
+        const focused = getActiveAnalyzed();
+        if (analyzedCount() > 1) {
+          const refDist = focused?.adj.dist ?? DEFAULT_DIST;
+          const grid = new THREE.GridHelper(Math.max(1, refDist * 4), 20, 0x334155, 0x1e293b);
+          grid.position.y = -refDist * 0.5;
+          worldGroup.add(grid);
+        }
+        for (const p of state.photos) {
+          p.pivot = null; p.surfaceObj = null; p.boxGroup = null;
+          if (p.depthGrid) buildPhotoPivot(p);
+        }
+        applyVisibilityAndTint();
+      } catch (err) {
+        logError('Rebuild 3D', err);
+      }
+    }
+
+    function applyVisibilityAndTint() {
+      const analyzed = analyzedPhotos();
+      const activeItem = analyzed[state.activeIdx];
+
+      analyzed.forEach((item) => {
+        if (!item.pivot) return;
+        const effOpac = item.adj.opacity * state.opacity3D;
+        const isVis = effOpac > 0.005;
+        item.pivot.visible = isVis;
+
+        const shouldTint = state.step === 5 && state.tintEdit && item === activeItem && analyzed.length > 1;
+        if (item.surfaceObj?.material) {
+          item.surfaceObj.material.color.setHex(shouldTint ? 0x67e8f9 : 0xffffff);
+          item.surfaceObj.material.opacity = effOpac;
+        }
+        if (item.boxGroup) {
+          item.boxGroup.visible = state.showObjects && isVis;
+        }
+      });
+
+      const anyHidden = analyzed.some((p) => p.adj.opacity <= 0.005);
+      s5ShowAllBtn.style.display = anyHidden ? 'inline-flex' : 'none';
+      s6ShowAllBtn.style.display = anyHidden ? 'inline-flex' : 'none';
+      if (activeItem) {
+        s5ToggleVisBtn.textContent = activeItem.adj.opacity <= 0.005 ? '👁‍🗨' : '👁';
+      }
+    }
+
+    function getActiveAnalyzed() {
+      const list = analyzedPhotos();
+      if (!list.length) return null;
+      state.activeIdx = Math.max(0, Math.min(list.length - 1, state.activeIdx));
+      return list[state.activeIdx];
+    }
+
+    function draw2DBackdrop() {
+      const item = getActiveAnalyzed();
+      if (!item) return;
+
+      photoCanvas.width = item.img.naturalWidth;
+      photoCanvas.height = item.img.naturalHeight;
+      photoCtx.drawImage(item.img, 0, 0);
+      photoCanvas.style.opacity = String(state.photoOpacity);
+
+      if (state.showObjects && item.detections?.length) {
+        const filtered = item.detections.filter((d) => d.score >= state.objThresh);
+        const scale = Math.max(photoCanvas.width, photoCanvas.height) / 800;
+        photoCtx.lineWidth = Math.max(2, Math.round(2.5 * scale));
+        photoCtx.font = `600 ${Math.max(12, Math.round(15 * scale))}px system-ui, sans-serif`;
+        photoCtx.textBaseline = 'top';
+        for (const { label, score, box } of filtered) {
+          const col = colorForLabel(label);
+          photoCtx.strokeStyle = col;
+          photoCtx.strokeRect(box.xmin, box.ymin, box.xmax - box.xmin, box.ymax - box.ymin);
+          photoCtx.fillStyle = col;
+          photoCtx.fillText(`${label} ${Math.round(score * 100)}%`, box.xmin + 4, box.ymin + 4);
+        }
+      }
+      update3DHud();
+    }
+
+    function update3DHud() {
+      const analyzed = analyzedPhotos();
+      const item = getActiveAnalyzed();
+      if (!item) return;
+      const opTxt = `${Math.round(item.adj.opacity * 100)}%`;
+      if (state.step === 5) {
+        hud3DInfo.textContent = `Edit #${state.activeIdx + 1} (${opTxt}) · ${state.coordFrame === 'photo' ? 'Photo Axis' : 'Compass'}`;
+      } else {
+        hud3DInfo.textContent = `${analyzed.length} view(s) · #${state.activeIdx + 1} · ${state.pointCloudOn ? 'Points' : 'Mesh'}`;
+      }
+    }
+
+    function alignCameraToItem(item) {
+      if (!item || !item.pivot || !renderer) return;
+      try {
+        const vw = stage3D.clientWidth || 360;
+        const vh = stage3D.clientHeight || 360;
+        renderer.setSize(vw, vh, false);
+
+        const viewAspect = vw / vh;
+        const imgAspect = item.img.naturalWidth / item.img.naturalHeight;
+        const photoHeightRatio = imgAspect > viewAspect ? (viewAspect / imgAspect) : 1;
+        const baseTan = Math.tan(THREE.MathUtils.degToRad(PHOTO_FOV / 2));
+        camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(baseTan / photoHeightRatio));
+
+        camera.aspect = viewAspect;
+        camera.near = Math.max(0.005, item.adj.dist * 0.01);
+        camera.far = Math.max(250, item.adj.dist * 25);
+        camera.updateProjectionMatrix();
+        scene.updateMatrixWorld(true);
+
+        const camPos = item.pivot.localToWorld(new THREE.Vector3(0, 0, 0));
+        const targetPos = item.pivot.localToWorld(new THREE.Vector3(0, 0, -item.adj.dist));
+        camera.position.copy(camPos);
+        controls.target.copy(targetPos);
+        controls.update();
+      } catch (err) {
+        logError('Camera Align', err);
+      }
+    }
+
+    // =========================================================================
+    // STEP 5: RGB-D AUTO-ALIGNMENT (SINGLE & CHAIN ALL)
+    // =========================================================================
+    function extractHarrisFeatures(img, maxDim = 280, maxFeatures = 180) {
+      const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.max(32, Math.round(img.naturalWidth * scale));
+      const h = Math.max(32, Math.round(img.naturalHeight * scale));
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, w, h);
+      const rgba = ctx.getImageData(0, 0, w, h).data;
+
+      const gray = new Float32Array(w * h);
+      for (let i = 0; i < w * h; i++) gray[i] = 0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2];
+
+      const ix = new Float32Array(w * h), iy = new Float32Array(w * h);
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const i = y * w + x;
+          ix[i] = (gray[i - w + 1] + 2 * gray[i + 1] + gray[i + w + 1]) - (gray[i - w - 1] + 2 * gray[i - 1] + gray[i + w - 1]);
+          iy[i] = (gray[i + w - 1] + 2 * gray[i + w] + gray[i + w + 1]) - (gray[i - w - 1] + 2 * gray[i - w] + gray[i - w + 1]);
+        }
+      }
+
+      const resp = new Float32Array(w * h);
+      const margin = 10;
+      for (let y = margin; y < h - margin; y++) {
+        for (let x = margin; x < w - margin; x++) {
+          let sxx = 0, syy = 0, sxy = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              const j = (y + dy) * w + (x + dx);
+              sxx += ix[j] * ix[j]; syy += iy[j] * iy[j]; sxy += ix[j] * iy[j];
+            }
+          }
+          const r = (sxx * syy - sxy * sxy) - 0.04 * (sxx + syy) * (sxx + syy);
+          if (r > 0) resp[y * w + x] = r;
+        }
+      }
+
+      const cands = [];
+      for (let y = margin; y < h - margin; y++) {
+        for (let x = margin; x < w - margin; x++) {
+          const v = resp[y * w + x];
+          if (v <= 0) continue;
+          let isMax = true;
+          for (let dy = -3; dy <= 3 && isMax; dy++) {
+            for (let dx = -3; dx <= 3; dx++) {
+              if (resp[(y + dy) * w + (x + dx)] > v) { isMax = false; break; }
+            }
+          }
+          if (isMax) cands.push({ x, y, r: v });
+        }
+      }
+
+      cands.sort((a, b) => b.r - a.r);
+      const feats = [];
+      for (const kp of cands.slice(0, maxFeatures)) {
+        const desc = new Float32Array(81);
+        let mean = 0, idx = 0;
+        for (let py = -4; py <= 4; py++) {
+          for (let px = -4; px <= 4; px++) {
+            const val = gray[(kp.y + py * 2) * w + (kp.x + px * 2)];
+            desc[idx++] = val; mean += val;
+          }
+        }
+        mean /= 81;
+        let normSq = 0;
+        for (let i = 0; i < 81; i++) { desc[i] -= mean; normSq += desc[i] * desc[i]; }
+        if (normSq < 1e-3) continue;
+        const inv = 1 / Math.sqrt(normSq);
+        for (let i = 0; i < 81; i++) desc[i] *= inv;
+        feats.push({ u: kp.x / w, v: kp.y / h, desc });
+      }
+      return feats;
+    }
+
+    function matchFeatures(featsA, featsB) {
+      const nA = featsA.length, nB = featsB.length;
+      if (!nA || !nB) return [];
+      const bestBforA = new Int32Array(nA).fill(-1);
+      const bestScoreA = new Float32Array(nA);
+      const bestAforB = new Int32Array(nB).fill(-1);
+      const bestScoreB = new Float32Array(nB).fill(-2);
+
+      for (let i = 0; i < nA; i++) {
+        const dA = featsA[i].desc;
+        let top1 = -2, top2 = -2, idx1 = -1;
+        for (let j = 0; j < nB; j++) {
+          const dB = featsB[j].desc;
+          let dot = 0;
+          for (let k = 0; k < 81; k++) dot += dA[k] * dB[k];
+          if (dot > top1) { top2 = top1; top1 = dot; idx1 = j; }
+          else if (dot > top2) { top2 = dot; }
+          if (dot > bestScoreB[j]) { bestScoreB[j] = dot; bestAforB[j] = i; }
+        }
+        if (idx1 >= 0 && top1 > 0.72 && (top1 - top2) > 0.045) {
+          bestBforA[i] = idx1; bestScoreA[i] = top1;
+        }
+      }
+
+      const matches = [];
+      for (let i = 0; i < nA; i++) {
+        const j = bestBforA[i];
+        if (j >= 0 && bestAforB[j] === i) matches.push({ a: featsA[i], b: featsB[j], score: bestScoreA[i] });
+      }
+      return matches;
+    }
+
+    function solveOptimalRotation(srcVecs, dstVecs) {
+      let sxx = 0, sxy = 0, sxz = 0, syx = 0, syy = 0, syz = 0, szx = 0, szy = 0, szz = 0;
+      for (let i = 0; i < srcVecs.length; i++) {
+        const a = srcVecs[i], b = dstVecs[i];
+        sxx += a.x * b.x; sxy += a.x * b.y; sxz += a.x * b.z;
+        syx += a.y * b.x; syy += a.y * b.y; syz += a.y * b.z;
+        szx += a.z * b.x; szy += a.z * b.y; szz += a.z * b.z;
+      }
+      const N = [
+        [sxx + syy + szz, syz - szy,       szx - sxz,       sxy - syx],
+        [syz - szy,       sxx - syy - szz, sxy + syx,       sxz + szx],
+        [szx - sxz,       sxy + syx,      -sxx + syy - szz, syz + szy],
+        [sxy - syx,       sxz + szx,       syz + szy,      -sxx - syy + szz]
+      ];
+      const V = [[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]];
+      for (let iter = 0; iter < 32; iter++) {
+        let p = 0, q = 1, maxOff = 0;
+        for (let r = 0; r < 4; r++) {
+          for (let c = r + 1; c < 4; c++) {
+            if (Math.abs(N[r][c]) > maxOff) { maxOff = Math.abs(N[r][c]); p = r; q = c; }
+          }
+        }
+        if (maxOff < 1e-10) break;
+        const theta = 0.5 * Math.atan2(2 * N[p][q], N[q][q] - N[p][p]);
+        const cs = Math.cos(theta), sn = Math.sin(theta);
+        for (let k = 0; k < 4; k++) {
+          if (k === p || k === q) continue;
+          const nkp = N[k][p], nkq = N[k][q];
+          N[k][p] = N[p][k] = cs * nkp - sn * nkq;
+          N[k][q] = N[q][k] = sn * nkp + cs * nkq;
+        }
+        const npp = N[p][p], nqq = N[q][q], npq = N[p][q];
+        N[p][p] = cs * cs * npp - 2 * sn * cs * npq + sn * sn * nqq;
+        N[q][q] = sn * sn * npp + 2 * sn * cs * npq + cs * cs * nqq;
+        N[p][q] = N[q][p] = 0;
+        for (let k = 0; k < 4; k++) {
+          const vkp = V[k][p], vkq = V[k][q];
+          V[k][p] = cs * vkp - sn * vkq;
+          V[k][q] = sn * vkp + cs * vkq;
+        }
+      }
+      let bestCol = 0;
+      for (let c = 1; c < 4; c++) if (N[c][c] > N[bestCol][bestCol]) bestCol = c;
+      const quat = new THREE.Quaternion(V[1][bestCol], V[2][bestCol], V[3][bestCol], V[0][bestCol]).normalize();
+      return new THREE.Matrix4().makeRotationFromQuaternion(quat);
+    }
+
+    function solveUmeyama(srcPts, dstPts) {
+      const n = srcPts.length;
+      const muS = new THREE.Vector3(), muD = new THREE.Vector3();
+      for (let i = 0; i < n; i++) { muS.add(srcPts[i]); muD.add(dstPts[i]); }
+      muS.divideScalar(n); muD.divideScalar(n);
+      const cS = srcPts.map((p) => p.clone().sub(muS));
+      const cD = dstPts.map((p) => p.clone().sub(muD));
+      const R = solveOptimalRotation(cS, cD);
+      let num = 0, den = 0;
+      for (let i = 0; i < n; i++) {
+        num += cD[i].dot(cS[i].clone().applyMatrix4(R));
+        den += cS[i].lengthSq();
+      }
+      if (den < 1e-8 || num <= 0) return null;
+      const s = num / den;
+      const t = muD.clone().sub(muS.clone().applyMatrix4(R).multiplyScalar(s));
+      return { s, R, t };
+    }
+
+    function localDepthPoint(item, u, v, distOverride = null) {
+      const dist = distOverride ?? item.adj.dist;
+      const sc = distOverride !== null ? 1 : item.adj.scale;
+      const planeH = 2 * dist * Math.tan(THREE.MathUtils.degToRad(PHOTO_FOV / 2)) * sc;
+      const planeW = planeH * (item.img.naturalWidth / item.img.naturalHeight);
+      const d = sampleDepth(item.depthGrid, u, v);
+      return new THREE.Vector3((u - 0.5) * planeW, (0.5 - v) * planeH, -dist + (d - 0.5) * state.depthRelief * planeH);
+    }
+
+    function localViewingRay(img, u, v) {
+      const tanHalf = Math.tan(THREE.MathUtils.degToRad(PHOTO_FOV / 2));
+      const aspect = img.naturalWidth / img.naturalHeight;
+      return new THREE.Vector3((u - 0.5) * 2 * tanHalf * aspect, (0.5 - v) * 2 * tanHalf, -1).normalize();
+    }
+
+    function applyRotationMatrixToItem(item, rotMat) {
+      const eul = new THREE.Euler().setFromRotationMatrix(rotMat, 'YXZ');
+      item.adj.yaw = wrap180((-THREE.MathUtils.radToDeg(eul.y)) - item.pose.yaw);
+      item.adj.pitch = wrap180(THREE.MathUtils.radToDeg(eul.x) - item.pose.pitch);
+      item.adj.roll = wrap180((-THREE.MathUtils.radToDeg(eul.z)) - item.pose.roll);
+    }
+
+    function alignPairCore(refItem, editItem, sameSpotLock, featCache = new Map()) {
+      scene.updateMatrixWorld(true);
+      if (!featCache.has(refItem.id)) featCache.set(refItem.id, extractHarrisFeatures(refItem.img));
+      if (!featCache.has(editItem.id)) featCache.set(editItem.id, extractHarrisFeatures(editItem.img));
+
+      const matches = matchFeatures(featCache.get(refItem.id), featCache.get(editItem.id));
+      if (matches.length < 5) return { ok: false, reason: `only ${matches.length} visual matches` };
+
+      const refRotMat = new THREE.Matrix4().extractRotation(refItem.pivot.matrixWorld);
+
+      if (sameSpotLock) {
+        const refRaysW = matches.map((m) => localViewingRay(refItem.img, m.a.u, m.a.v).applyMatrix4(refRotMat).normalize());
+        const editRaysL = matches.map((m) => localViewingRay(editItem.img, m.b.u, m.b.v));
+        const cosTol = Math.cos(THREE.MathUtils.degToRad(1.8));
+        const n = matches.length;
+
+        let bestInliers = [];
+        for (let iter = 0; iter < 300; iter++) {
+          const i1 = Math.floor(Math.random() * n), i2 = Math.floor(Math.random() * n);
+          if (i1 === i2) continue;
+          const dA = editRaysL[i1].dot(editRaysL[i2]), dB = refRaysW[i1].dot(refRaysW[i2]);
+          if (dA > 0.996 || Math.abs(dA - dB) > 0.04) continue;
+          const R = solveOptimalRotation([editRaysL[i1], editRaysL[i2]], [refRaysW[i1], refRaysW[i2]]);
+          const inliers = [];
+          for (let k = 0; k < n; k++) if (editRaysL[k].clone().applyMatrix4(R).dot(refRaysW[k]) >= cosTol) inliers.push(k);
+          if (inliers.length > bestInliers.length) bestInliers = inliers;
+        }
+        if (bestInliers.length < 4) return { ok: false, reason: `${bestInliers.length}/${n} inliers` };
+
+        const finalR = solveOptimalRotation(bestInliers.map((k) => editRaysL[k]), bestInliers.map((k) => refRaysW[k]));
+        const angErrs = [], distRatios = [];
+        for (const k of bestInliers) {
+          const rotA = editRaysL[k].clone().applyMatrix4(finalR);
+          angErrs.push(THREE.MathUtils.radToDeg(Math.acos(Math.min(1, Math.max(-1, rotA.dot(refRaysW[k]))))));
+          const dRef = localDepthPoint(refItem, matches[k].a.u, matches[k].a.v).length();
+          const dEditUnit = localDepthPoint(editItem, matches[k].b.u, matches[k].b.v, 1.0).length();
+          if (dEditUnit > 1e-4) distRatios.push(dRef / dEditUnit);
+        }
+
+        setEffectiveWorldPosByAdj(editItem, getEffectiveWorldPos(refItem));
+        applyRotationMatrixToItem(editItem, finalR);
+        editItem.adj.scale = 1; editItem.adj.skewX = 0; editItem.adj.skewY = 0; editItem.adj.bendH = 0; editItem.adj.bendV = 0;
+        if (distRatios.length) {
+          editItem.adj.dist = Math.min(MAX_DIST, Math.max(MIN_DIST,
+            Math.min(refItem.adj.dist * 2.2, Math.max(refItem.adj.dist * 0.45, median(distRatios)))
+          ));
+        }
+        return { ok: true, inliers: bestInliers.length, total: n, errText: `${median(angErrs).toFixed(2)}°` };
+      }
+
+      const refPtsW = matches.map((m) => localDepthPoint(refItem, m.a.u, m.a.v).applyMatrix4(refItem.pivot.matrixWorld));
+      const editPtsUnit = matches.map((m) => localDepthPoint(editItem, m.b.u, m.b.v, 1.0));
+      const n = matches.length;
+      const tol = Math.max(0.03, refItem.adj.dist * 0.05);
+      const minS = Math.max(MIN_DIST, refItem.adj.dist * 0.35);
+      const maxS = Math.min(MAX_DIST, refItem.adj.dist * 3.0);
+
+      let bestInliers = [];
+      for (let iter = 0; iter < 350; iter++) {
+        const i1 = Math.floor(Math.random() * n), i2 = Math.floor(Math.random() * n), i3 = Math.floor(Math.random() * n);
+        if (i1 === i2 || i2 === i3 || i1 === i3) continue;
+        const model = solveUmeyama([editPtsUnit[i1], editPtsUnit[i2], editPtsUnit[i3]], [refPtsW[i1], refPtsW[i2], refPtsW[i3]]);
+        if (!model || model.s < minS || model.s > maxS) continue;
+        const inliers = [];
+        for (let k = 0; k < n; k++) {
+          const pred = editPtsUnit[k].clone().applyMatrix4(model.R).multiplyScalar(model.s).add(model.t);
+          if (pred.distanceTo(refPtsW[k]) <= tol) inliers.push(k);
+        }
+        if (inliers.length > bestInliers.length) bestInliers = inliers;
+      }
+      if (bestInliers.length < 5) return { ok: false, reason: `${bestInliers.length}/${n} inliers` };
+
+      const refined = solveUmeyama(bestInliers.map((k) => editPtsUnit[k]), bestInliers.map((k) => refPtsW[k]));
+      if (!refined) return { ok: false, reason: 'refinement failed' };
+      const errs = bestInliers.map((k) => editPtsUnit[k].clone().applyMatrix4(refined.R).multiplyScalar(refined.s).add(refined.t).distanceTo(refPtsW[k]));
+
+      editItem.adj.dist = Math.min(MAX_DIST, Math.max(MIN_DIST, refined.s));
+      editItem.adj.scale = 1; editItem.adj.skewX = 0; editItem.adj.skewY = 0; editItem.adj.bendH = 0; editItem.adj.bendV = 0;
+      setEffectiveWorldPosByAdj(editItem, refined.t);
+      applyRotationMatrixToItem(editItem, refined.R);
+      return { ok: true, inliers: bestInliers.length, total: n, errText: metricDisplay(median(errs)).text };
+    }
+
+    function runAutoAlignSingle() {
+      const analyzed = analyzedPhotos();
+      const activeItem = analyzed[state.activeIdx];
+      const targetItem = analyzed[state.autoTargetIdx];
+      if (!activeItem || !targetItem || activeItem === targetItem) {
+        showToast('Pick a different reference photo in "To #"');
+        return;
+      }
+      fAutoAlignBtn.disabled = true;
+      fAutoAlignAllBtn.disabled = true;
+      fAutoAlignBtn.textContent = 'Aligning…';
+
+      setTimeout(() => {
+        try {
+          const backup = [{ id: activeItem.id, adj: { ...activeItem.adj } }];
+          const res = alignPairCore(targetItem, activeItem, state.sameSpotLock);
+          if (!res.ok) {
+            showToast(`Auto-Align failed (${res.reason}) — try ${state.sameSpotLock ? '6-DoF' : 'Spot'} or nudge`);
+            return;
+          }
+          state.lastAlignUndo = backup;
+          fUndoAlignBtn.style.display = 'inline-flex';
+          applyPivotTransform(activeItem);
+          updatePhotoGeometry(activeItem);
+          applyVisibilityAndTint();
+          renderParamChips();
+          syncPrecisionBar();
+          alignCameraToItem(targetItem);
+          showToast(`Aligned #${state.activeIdx + 1}→#${state.autoTargetIdx + 1}: ${res.inliers}/${res.total} (${res.errText})`);
+        } catch (err) {
+          logError('Auto-Align', err);
+          showToast('Auto-Align error (tap ⚠)');
+        } finally {
+          fAutoAlignBtn.disabled = false;
+          fAutoAlignAllBtn.disabled = false;
+          fAutoAlignBtn.textContent = '✨ Auto';
+        }
+      }, 20);
+    }
+
+    async function runAutoAlignAll() {
+      const analyzed = analyzedPhotos();
+      if (analyzed.length < 2) { showToast('Need at least 2 photos'); return; }
+
+      fAutoAlignBtn.disabled = true;
+      fAutoAlignAllBtn.disabled = true;
+      const backup = analyzed.slice(1).map((p) => ({ id: p.id, adj: { ...p.adj } }));
+      const featCache = new Map();
+      const totalPairs = analyzed.length - 1;
+      let okCount = 0;
+      const skipped = [];
+
+      try {
+        for (let i = 1; i < analyzed.length; i++) {
+          const refItem = analyzed[i - 1], editItem = analyzed[i];
+          fAutoAlignAllBtn.textContent = `${i}/${totalPairs}…`;
+          hud3DInfo.textContent = `Chaining #${i + 1} → #${i}…`;
+          await new Promise((r) => setTimeout(r, 20));
+          try {
+            const res = alignPairCore(refItem, editItem, state.sameSpotLock, featCache);
+            if (res.ok) {
+              applyPivotTransform(editItem);
+              updatePhotoGeometry(editItem);
+              okCount++;
+            } else {
+              skipped.push(`#${i + 1}`);
+              logError(`Auto-Align All (#${i + 1}→#${i})`, `Skipped: ${res.reason}`);
+            }
+          } catch (pairErr) {
+            skipped.push(`#${i + 1}`);
+            logError(`Auto-Align All (#${i + 1}→#${i})`, pairErr);
+          }
+        }
+        if (okCount > 0) {
+          state.lastAlignUndo = backup;
+          fUndoAlignBtn.style.display = 'inline-flex';
+        }
+        applyVisibilityAndTint();
+        renderParamChips();
+        syncPrecisionBar();
+        alignCameraToItem(analyzed[0]);
+        const skipTxt = skipped.length ? ` · skipped ${skipped.join(',')}` : '';
+        showToast(`Chained ${okCount}/${totalPairs}${skipTxt}`, 3200);
+      } catch (err) {
+        logError('Auto-Align All', err);
+      } finally {
+        fAutoAlignBtn.disabled = false;
+        fAutoAlignAllBtn.disabled = false;
+        fAutoAlignAllBtn.textContent = '✨ All';
+      }
+    }
+
+    fSameSpotBtn.addEventListener('click', () => {
+      state.sameSpotLock = !state.sameSpotLock;
+      fSameSpotBtn.textContent = state.sameSpotLock ? '🔒 Spot' : '🔓 6-DoF';
+      fSameSpotBtn.classList.toggle('on', state.sameSpotLock);
+    });
+    fAutoAlignBtn.addEventListener('click', runAutoAlignSingle);
+    fAutoAlignAllBtn.addEventListener('click', runAutoAlignAll);
+    fUndoAlignBtn.addEventListener('click', () => {
+      if (!state.lastAlignUndo?.length) return;
+      try {
+        for (const entry of state.lastAlignUndo) {
+          const item = state.photos.find((p) => p.id === entry.id);
+          if (!item) continue;
+          item.adj = { ...entry.adj };
+          applyPivotTransform(item);
+          updatePhotoGeometry(item);
+        }
+        const count = state.lastAlignUndo.length;
+        state.lastAlignUndo = null;
+        fUndoAlignBtn.style.display = 'none';
+        applyVisibilityAndTint();
+        renderS5PhotoPills();
+        renderParamChips();
+        syncPrecisionBar();
+        showToast(`Reverted ${count} photo(s)`);
+      } catch (err) { logError('Undo Align', err); }
+    });
+
+    // =========================================================================
+    // STEP 5 & 6 PRECISION TOUCH ADJUSTER (PHOTO/COMPASS AXES, OPACITY, SCALE, SKEW, BEND)
+    // =========================================================================
+    function getAxisCoord(item, axis) {
+      if (state.coordFrame === 'compass') {
+        if (axis === 'x') return item.adj.x;
+        if (axis === 'y') return item.adj.y;
+        return -item.adj.z; // +Z = North
+      }
+      const basis = getPhotoBasis(item);
+      const w = new THREE.Vector3(item.adj.x, item.adj.y, item.adj.z);
+      if (axis === 'x') return w.dot(basis.right);
+      if (axis === 'y') return w.dot(basis.up);
+      return w.dot(basis.forward);
+    }
+
+    function setAxisCoord(item, axis, val) {
+      if (state.coordFrame === 'compass') {
+        if (axis === 'x') item.adj.x = val;
+        else if (axis === 'y') item.adj.y = val;
+        else item.adj.z = -val;
+      } else {
+        const basis = getPhotoBasis(item);
+        const dirVec = axis === 'x' ? basis.right : axis === 'y' ? basis.up : basis.forward;
+        const w = new THREE.Vector3(item.adj.x, item.adj.y, item.adj.z);
+        const cur = w.dot(dirVec);
+        w.addScaledVector(dirVec, val - cur);
+        item.adj.x = w.x; item.adj.y = w.y; item.adj.z = w.z;
+      }
+      applyPivotTransform(item);
+    }
+
+    function getParamDefs() {
+      const item = getActiveAnalyzed();
+      const dist = item?.adj.dist ?? DEFAULT_DIST;
+      const posStep = niceStep(dist / 200);
+      const posRange = (val) => Math.max(dist * 2, posStep * 50, Math.abs(val) * 1.25);
+      const angStep = dist < 1 ? 0.1 : 0.25;
+      const isPhoto = state.coordFrame === 'photo';
+
+      const all = {
+        actOpac: {
+          label: 'Active Photo Opacity (0% = Hidden)', short: 'Opacity', zeroCenter: false,
+          get: () => item.adj.opacity,
+          set: (v) => {
+            item.adj.opacity = Math.min(1, Math.max(0, v));
+            if (item.adj.opacity > 0.05) item.lastVisOpacity = item.adj.opacity;
+            applyVisibilityAndTint();
+            renderS5PhotoPills();
+            update3DHud();
+          },
+          def: () => 1,
+          sliderMin: () => 0, sliderMax: () => 1, sliderStep: () => 0.05,
+          stepDelta: (dir) => Math.min(1, Math.max(0, item.adj.opacity + dir * 0.05)),
+          fmt: (v) => ({ num: Math.round(v * 100), unit: '%', mult: 0.01, text: v <= 0.005 ? 'Off' : `${Math.round(v * 100)}%` })
+        },
+        x: {
+          label: isPhoto ? 'X — Left / Right (Photo)' : 'X — West / East (Compass)', short: 'X', zeroCenter: true,
+          get: () => getAxisCoord(item, 'x'),
+          set: (v) => setAxisCoord(item, 'x', v),
+          def: () => 0,
+          sliderMin: () => -posRange(getAxisCoord(item, 'x')), sliderMax: () => posRange(getAxisCoord(item, 'x')), sliderStep: () => posStep,
+          stepDelta: (dir) => getAxisCoord(item, 'x') + dir * posStep,
+          fmt: (v) => metricDisplay(v)
+        },
+        y: {
+          label: isPhoto ? 'Y — Down / Up (Photo)' : 'Y — Down / Up (Compass)', short: 'Y', zeroCenter: true,
+          get: () => getAxisCoord(item, 'y'),
+          set: (v) => setAxisCoord(item, 'y', v),
+          def: () => 0,
+          sliderMin: () => -posRange(getAxisCoord(item, 'y')), sliderMax: () => posRange(getAxisCoord(item, 'y')), sliderStep: () => posStep,
+          stepDelta: (dir) => getAxisCoord(item, 'y') + dir * posStep,
+          fmt: (v) => metricDisplay(v)
+        },
+        z: {
+          label: isPhoto ? 'Z — Back / Forward (Photo)' : 'Z — South / North (Compass)', short: 'Z', zeroCenter: true,
+          get: () => getAxisCoord(item, 'z'),
+          set: (v) => setAxisCoord(item, 'z', v),
+          def: () => 0,
+          sliderMin: () => -posRange(getAxisCoord(item, 'z')), sliderMax: () => posRange(getAxisCoord(item, 'z')), sliderStep: () => posStep,
+          stepDelta: (dir) => getAxisCoord(item, 'z') + dir * posStep,
+          fmt: (v) => metricDisplay(v)
+        },
+        yaw: {
+          label: 'Yaw (Pan Left / Right)', short: 'Yaw', zeroCenter: true,
+          get: () => item.adj.yaw,
+          set: (v) => { item.adj.yaw = v; applyPivotTransform(item); if (isPhoto) refreshXYZChips(); },
+          def: () => 0,
+          sliderMin: () => Math.min(-45, item.adj.yaw - 15), sliderMax: () => Math.max(45, item.adj.yaw + 15), sliderStep: () => angStep,
+          stepDelta: (dir) => wrap180(item.adj.yaw + dir * angStep),
+          fmt: (v) => ({ num: Number(v.toFixed(1)), unit: '°', mult: 1, text: `${v.toFixed(1)}°` })
+        },
+        pitch: {
+          label: 'Pitch (Tilt Up / Down)', short: 'Pitch', zeroCenter: true,
+          get: () => item.adj.pitch,
+          set: (v) => { item.adj.pitch = v; applyPivotTransform(item); if (isPhoto) refreshXYZChips(); },
+          def: () => 0,
+          sliderMin: () => Math.min(-45, item.adj.pitch - 15), sliderMax: () => Math.max(45, item.adj.pitch + 15), sliderStep: () => angStep,
+          stepDelta: (dir) => Math.max(-90, Math.min(90, item.adj.pitch + dir * angStep)),
+          fmt: (v) => ({ num: Number(v.toFixed(1)), unit: '°', mult: 1, text: `${v.toFixed(1)}°` })
+        },
+        roll: {
+          label: 'Roll (Horizon Bank)', short: 'Roll', zeroCenter: true,
+          get: () => item.adj.roll,
+          set: (v) => { item.adj.roll = v; applyPivotTransform(item); if (isPhoto) refreshXYZChips(); },
+          def: () => 0,
+          sliderMin: () => Math.min(-45, item.adj.roll - 15), sliderMax: () => Math.max(45, item.adj.roll + 15), sliderStep: () => angStep,
+          stepDelta: (dir) => Math.max(-90, Math.min(90, item.adj.roll + dir * angStep)),
+          fmt: (v) => ({ num: Number(v.toFixed(1)), unit: '°', mult: 1, text: `${v.toFixed(1)}°` })
+        },
+        scale: {
+          label: 'Photo Scale (Size at Distance)', short: 'Scale', zeroCenter: false,
+          get: () => item.adj.scale,
+          set: (v) => { item.adj.scale = Math.min(4, Math.max(0.2, v)); updatePhotoGeometry(item); },
+          def: () => 1,
+          sliderMin: () => 0.25, sliderMax: () => 2.5, sliderStep: () => 0.01,
+          stepDelta: (dir) => Math.min(4, Math.max(0.2, Number((item.adj.scale + dir * 0.01).toFixed(3)))),
+          fmt: (v) => ({ num: Number((v * 100).toFixed(0)), unit: '%', mult: 0.01, text: `${v.toFixed(2)}×` })
+        },
+        dist: {
+          label: 'View Distance (Frustum Scale)', short: 'Dist', zeroCenter: false,
+          get: () => item.adj.dist,
+          set: (v) => { item.adj.dist = Math.min(MAX_DIST, Math.max(MIN_DIST, v)); updatePhotoGeometry(item); },
+          def: () => item.pose.subjectDist ?? DEFAULT_DIST,
+          sliderMin: () => 0, sliderMax: () => 1000, sliderStep: () => 1,
+          toSlider: (v) => distToLog(v), fromSlider: (s) => logToDist(s),
+          stepDelta: (dir) => Math.min(MAX_DIST, Math.max(MIN_DIST, item.adj.dist + dir * niceStep(item.adj.dist * 0.02))),
+          fmt: (v) => metricDisplay(v)
+        },
+        skewX: {
+          label: 'Skew X (Horizontal Shear)', short: 'Skew X', zeroCenter: true,
+          get: () => item.adj.skewX,
+          set: (v) => { item.adj.skewX = Math.min(0.8, Math.max(-0.8, v)); updatePhotoGeometry(item); },
+          def: () => 0,
+          sliderMin: () => -0.6, sliderMax: () => 0.6, sliderStep: () => 0.01,
+          stepDelta: (dir) => Math.min(0.8, Math.max(-0.8, Number((item.adj.skewX + dir * 0.01).toFixed(3)))),
+          fmt: (v) => ({ num: Number((v * 100).toFixed(0)), unit: '%', mult: 0.01, text: `${Math.round(v * 100)}%` })
+        },
+        skewY: {
+          label: 'Skew Y (Vertical Shear)', short: 'Skew Y', zeroCenter: true,
+          get: () => item.adj.skewY,
+          set: (v) => { item.adj.skewY = Math.min(0.8, Math.max(-0.8, v)); updatePhotoGeometry(item); },
+          def: () => 0,
+          sliderMin: () => -0.6, sliderMax: () => 0.6, sliderStep: () => 0.01,
+          stepDelta: (dir) => Math.min(0.8, Math.max(-0.8, Number((item.adj.skewY + dir * 0.01).toFixed(3)))),
+          fmt: (v) => ({ num: Number((v * 100).toFixed(0)), unit: '%', mult: 0.01, text: `${Math.round(v * 100)}%` })
+        },
+        bendH: {
+          label: 'Bend Horizontal (+Wrap / −Convex)', short: 'Bend H', zeroCenter: true,
+          get: () => item.adj.bendH,
+          set: (v) => { item.adj.bendH = Math.min(120, Math.max(-120, v)); updatePhotoGeometry(item); },
+          def: () => 0,
+          sliderMin: () => -90, sliderMax: () => 90, sliderStep: () => 0.5,
+          stepDelta: (dir) => Math.min(120, Math.max(-120, item.adj.bendH + dir * 1)),
+          fmt: (v) => ({ num: Number(v.toFixed(1)), unit: '°', mult: 1, text: `${v.toFixed(1)}°` })
+        },
+        bendV: {
+          label: 'Bend Vertical (+Cup / −Arch)', short: 'Bend V', zeroCenter: true,
+          get: () => item.adj.bendV,
+          set: (v) => { item.adj.bendV = Math.min(120, Math.max(-120, v)); updatePhotoGeometry(item); },
+          def: () => 0,
+          sliderMin: () => -90, sliderMax: () => 90, sliderStep: () => 0.5,
+          stepDelta: (dir) => Math.min(120, Math.max(-120, item.adj.bendV + dir * 1)),
+          fmt: (v) => ({ num: Number(v.toFixed(1)), unit: '°', mult: 1, text: `${v.toFixed(1)}°` })
+        },
+        depth: {
+          label: '3D Depth Relief (Global)', short: 'Depth', zeroCenter: false,
+          get: () => state.depthRelief,
+          set: (v) => {
+            state.depthRelief = Math.min(1.5, Math.max(0.05, v));
+            analyzedPhotos().forEach((p) => updatePhotoGeometry(p));
+          },
+          def: () => 0.35,
+          sliderMin: () => 0.05, sliderMax: () => 1.0, sliderStep: () => 0.05,
+          stepDelta: (dir) => Math.min(1.5, Math.max(0.05, state.depthRelief + dir * 0.05)),
+          fmt: (v) => ({ num: Number(v.toFixed(2)), unit: '', mult: 1, text: v.toFixed(2) })
+        },
+        op3d: {
+          label: 'Global 3D Opacity', short: 'All Opac', zeroCenter: false,
+          get: () => state.opacity3D,
+          set: (v) => { state.opacity3D = Math.min(1, Math.max(0, v)); applyVisibilityAndTint(); },
+          def: () => 0.95,
+          sliderMin: () => 0, sliderMax: () => 1, sliderStep: () => 0.05,
+          stepDelta: (dir) => Math.min(1, Math.max(0, state.opacity3D + dir * 0.05)),
+          fmt: (v) => ({ num: Math.round(v * 100), unit: '%', mult: 0.01, text: `${Math.round(v * 100)}%` })
+        },
+        opPhoto: {
+          label: '2D Backdrop Photo Opacity', short: 'Backdrop', zeroCenter: false,
+          get: () => state.photoOpacity,
+          set: (v) => { state.photoOpacity = Math.min(1, Math.max(0, v)); photoCanvas.style.opacity = String(state.photoOpacity); },
+          def: () => 0.25,
+          sliderMin: () => 0, sliderMax: () => 1, sliderStep: () => 0.05,
+          stepDelta: (dir) => Math.min(1, Math.max(0, state.photoOpacity + dir * 0.05)),
+          fmt: (v) => ({ num: Math.round(v * 100), unit: '%', mult: 0.01, text: `${Math.round(v * 100)}%` })
+        },
+        ptSize: {
+          label: 'Point Cloud Size', short: 'Pt Size', zeroCenter: false,
+          disabled: () => !state.pointCloudOn,
+          get: () => state.pointSizeMult,
+          set: (v) => {
+            state.pointSizeMult = Math.min(4, Math.max(0.3, v));
+            worldGroup.traverse((o) => {
+              if (o.isPoints && o.userData.basePointSize && o.material) {
+                o.material.size = Math.max(0.002, o.userData.basePointSize * state.pointSizeMult);
+              }
+            });
+          },
+          def: () => 1.45,
+          sliderMin: () => 0.4, sliderMax: () => 3.5, sliderStep: () => 0.05,
+          stepDelta: (dir) => Math.min(4, Math.max(0.3, state.pointSizeMult + dir * 0.1)),
+          fmt: (v) => ({ num: Number(v.toFixed(2)), unit: '×', mult: 1, text: `${v.toFixed(2)}×` })
+        },
+        thresh: {
+          label: 'Object Confidence', short: 'Obj %', zeroCenter: false,
+          disabled: () => !state.photos.some((p) => p.detections?.length),
+          get: () => state.objThresh,
+          set: (v) => {
+            state.objThresh = Math.min(0.95, Math.max(0.1, v));
+            draw2DBackdrop();
+            analyzedPhotos().forEach((p) => updatePhotoGeometry(p));
+          },
+          def: () => 0.5,
+          sliderMin: () => 0.1, sliderMax: () => 0.95, sliderStep: () => 0.05,
+          stepDelta: (dir) => Math.min(0.95, Math.max(0.1, state.objThresh + dir * 0.05)),
+          fmt: (v) => ({ num: Math.round(v * 100), unit: '%', mult: 0.01, text: `${Math.round(v * 100)}%` })
+        }
+      };
+
+      const keys = state.step === 5
+        ? ['actOpac', 'x', 'y', 'z', 'yaw', 'pitch', 'roll', 'scale', 'dist', 'skewX', 'skewY', 'bendH', 'bendV', 'opPhoto', 'depth', 'ptSize']
+        : ['depth', 'op3d', 'opPhoto', 'ptSize', 'thresh'];
+
+      return { all, keys };
+    }
+
+    function refreshXYZChips() {
+      const { all, keys } = getParamDefs();
+      ['x', 'y', 'z'].forEach((k) => {
+        const idx = keys.indexOf(k);
+        const chip = paramChipsEl.children[idx];
+        if (!chip) return;
+        const val = all[k].get();
+        chip.querySelector('.v').textContent = all[k].fmt(val).text;
+      });
+    }
+
+    function renderParamChips() {
+      const { all, keys } = getParamDefs();
+      if (!keys.includes(state.activeParam) || all[state.activeParam]?.disabled?.()) {
+        state.activeParam = keys.find((k) => !all[k].disabled?.()) || keys[0];
+      }
+      paramChipsEl.innerHTML = '';
+      for (const k of keys) {
+        const def = all[k];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const val = def.get();
+        const isMod = Math.abs(val - def.def()) > 1e-4;
+        btn.className = `param-chip${k === state.activeParam ? ' active' : ''}${isMod ? ' modified' : ''}`;
+        btn.disabled = Boolean(def.disabled?.());
+        btn.innerHTML = `<span class="k">${def.short}</span><span class="v">${def.fmt(val).text}</span>`;
+        btn.addEventListener('click', () => {
+          state.activeParam = k;
+          renderParamChips();
+          syncPrecisionBar();
+        });
+        paramChipsEl.appendChild(btn);
+      }
+    }
+
+    function syncPrecisionBar() {
+      const { all } = getParamDefs();
+      const p = all[state.activeParam];
+      if (!p) return;
+      const val = p.get();
+      precLabel.textContent = p.label;
+      precValPill.textContent = p.fmt(val).text;
+      zeroTick.style.display = p.zeroCenter ? 'block' : 'none';
+      precSlider.min = String(p.sliderMin());
+      precSlider.max = String(p.sliderMax());
+      precSlider.step = String(p.sliderStep());
+      precSlider.value = String(p.toSlider ? p.toSlider(val) : val);
+    }
+
+    function updateActiveChipValue() {
+      const { all, keys } = getParamDefs();
+      const idx = keys.indexOf(state.activeParam);
+      const chip = paramChipsEl.children[idx];
+      if (!chip) return;
+      const def = all[state.activeParam];
+      const val = def.get();
+      chip.querySelector('.v').textContent = def.fmt(val).text;
+      chip.classList.toggle('modified', Math.abs(val - def.def()) > 1e-4);
+    }
+
+    precSlider.addEventListener('input', () => {
+      try {
+        const { all } = getParamDefs();
+        const p = all[state.activeParam];
+        if (!p) return;
+        const raw = parseFloat(precSlider.value);
+        p.set(p.fromSlider ? p.fromSlider(raw) : raw);
+        precValPill.textContent = p.fmt(p.get()).text;
+        updateActiveChipValue();
+      } catch (err) { logError('Slider Update', err); }
+    });
+
+    bindDoubleTap($('sliderTrackBox'), () => {
+      try {
+        const { all } = getParamDefs();
+        const p = all[state.activeParam];
+        if (!p) return;
+        p.set(p.def());
+        syncPrecisionBar();
+        updateActiveChipValue();
+        showToast(`${p.short} reset to ${p.fmt(p.get()).text}`, 1400);
+      } catch (err) { logError('Slider Reset', err); }
+    }, { maxMove: 10 });
+
+    let editingNumeric = false;
+    bindDoubleTap(precValPill, () => {
+      if (editingNumeric) return;
+      const { all } = getParamDefs();
+      const p = all[state.activeParam];
+      if (!p) return;
+      editingNumeric = true;
+      const info = p.fmt(p.get());
+      precValPill.innerHTML = `<input type="number" inputmode="decimal" step="any" value="${info.num}" /><span>${info.unit}</span>`;
+      const inp = precValPill.querySelector('input');
+      inp.focus(); inp.select();
+
+      const commit = (apply) => {
+        if (!editingNumeric) return;
+        editingNumeric = false;
+        if (apply) {
+          const parsed = parseFloat(inp.value);
+          if (!Number.isNaN(parsed)) {
+            try {
+              p.set(parsed * info.mult);
+              if (state.activeParam === 'dist') renderParamChips();
+              else updateActiveChipValue();
+            } catch (err) { logError('Numeric Entry', err); }
+          }
+        }
+        syncPrecisionBar();
+      };
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') commit(true); if (e.key === 'Escape') commit(false); });
+      inp.addEventListener('blur', () => commit(true));
+    });
+
+    const nudgeByStep = (dir) => {
+      try {
+        const { all } = getParamDefs();
+        const p = all[state.activeParam];
+        if (!p) return;
+        p.set(p.stepDelta(dir));
+        syncPrecisionBar();
+        updateActiveChipValue();
+      } catch (err) { logError('Stepper Adjust', err); }
+    };
+    bindHoldButton(btnMinus, () => nudgeByStep(-1));
+    bindHoldButton(btnPlus, () => nudgeByStep(1));
+
+    // --- Step 5 & 6 Photo Pills & Auto-Align Target ---
+    function syncAutoTargetSelector(analyzed) {
+      if (analyzed.length < 2) return;
+      if (state.autoTargetIdx === state.activeIdx || state.autoTargetIdx >= analyzed.length) {
+        state.autoTargetIdx = state.activeIdx > 0 ? state.activeIdx - 1 : 1;
+      }
+      s5AutoTargetSel.innerHTML = analyzed
+        .map((p, i) => `<option value="${i}">To #${i + 1}</option>`)
+        .join('');
+      s5AutoTargetSel.value = String(state.autoTargetIdx);
+    }
+
+    function renderS5PhotoPills() {
+      const analyzed = analyzedPhotos();
+      s5PhotoPills.innerHTML = '';
+      analyzed.forEach((p, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        const hidden = p.adj.opacity <= 0.005;
+        b.className = `p-pill${i === state.activeIdx ? ' active' : ''}${hidden ? ' invisible' : ''}`;
+        const opStr = hidden ? '✕' : (p.adj.opacity < 0.99 ? `${Math.round(p.adj.opacity * 100)}%` : '');
+        b.innerHTML = `#${i + 1}${opStr ? ` <small>${opStr}</small>` : ''}`;
+        b.addEventListener('click', () => {
+          state.activeIdx = i;
+          syncAutoTargetSelector(analyzed);
+          renderS5PhotoPills();
+          applyVisibilityAndTint();
+          draw2DBackdrop();
+          renderParamChips();
+          syncPrecisionBar();
+        });
+        s5PhotoPills.appendChild(b);
+      });
+    }
+
+    function renderS6PhotoPills() {
+      const analyzed = analyzedPhotos();
+      s6PhotoPills.innerHTML = '';
+      analyzed.forEach((p, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        const hidden = p.adj.opacity <= 0.005;
+        b.className = `p-pill${i === state.activeIdx ? ' active' : ''}${hidden ? ' invisible' : ''}`;
+        b.textContent = hidden ? `#${i + 1} ✕` : `#${i + 1}`;
+        b.addEventListener('click', () => {
+          state.activeIdx = i;
+          renderS6PhotoPills();
+          draw2DBackdrop();
+          alignCameraToItem(p);
+        });
+        s6PhotoPills.appendChild(b);
+      });
+    }
+
+    function restoreAllVisible() {
+      analyzedPhotos().forEach((p) => {
+        if (p.adj.opacity <= 0.005) p.adj.opacity = p.lastVisOpacity || 1;
+      });
+      applyVisibilityAndTint();
+      renderS5PhotoPills();
+      renderS6PhotoPills();
+      renderParamChips();
+      syncPrecisionBar();
+      showToast('All photos visible');
+    }
+
+    function enter3DStep(step) {
+      const analyzed = analyzedPhotos();
+      if (!analyzed.length) { goToStep(4); return; }
+
+      if (step === 5) {
+        if (analyzed.length >= 2 && state.activeIdx === 0) state.activeIdx = 1;
+        state.activeIdx = Math.min(state.activeIdx, analyzed.length - 1);
+        syncAutoTargetSelector(analyzed);
+        renderS5PhotoPills();
+        s5TopBar.style.display = 'flex';
+        s6TopBar.style.display = 'none';
+        fFrameBtn.style.display = 'inline-flex';
+        fTintBtn.style.display = analyzed.length > 1 ? 'inline-flex' : 'none';
+        s5AutoGrp.style.display = analyzed.length > 1 ? 'flex' : 'none';
+        fUndoAlignBtn.style.display = state.lastAlignUndo ? 'inline-flex' : 'none';
+      } else {
+        state.activeIdx = Math.min(state.activeIdx, analyzed.length - 1);
+        renderS6PhotoPills();
+        s5TopBar.style.display = 'none';
+        s6TopBar.style.display = 'flex';
+        fFrameBtn.style.display = 'none';
+        fTintBtn.style.display = 'none';
+        s5AutoGrp.style.display = 'none';
+      }
+
+      const hasDet = analyzed.some((p) => p.detections?.length);
+      fObjBtn.style.display = hasDet ? 'inline-flex' : 'none';
+      fModeBtn.textContent = state.pointCloudOn ? 'Points' : 'Mesh';
+      fModeBtn.classList.toggle('on', state.pointCloudOn);
+      fWireBtn.disabled = state.pointCloudOn;
+      fWireBtn.classList.toggle('on', state.wireframeOn);
+      fTintBtn.classList.toggle('on', state.tintEdit);
+      fObjBtn.classList.toggle('on', state.showObjects);
+      fFrameBtn.textContent = state.coordFrame === 'photo' ? '◎ Photo Axis' : '🧭 Compass';
+      fFrameBtn.classList.toggle('on', state.coordFrame === 'photo');
+
+      rebuildAll3D();
+      draw2DBackdrop();
+      renderParamChips();
+      syncPrecisionBar();
+
+      requestAnimationFrame(() => alignCameraToItem(analyzed[state.activeIdx]));
+    }
+
+    // Step 5 & 6 Controls
+    s5AutoTargetSel.addEventListener('change', () => { state.autoTargetIdx = Number(s5AutoTargetSel.value); });
+
+    s5ToggleVisBtn.addEventListener('click', () => {
+      const item = getActiveAnalyzed();
+      if (!item) return;
+      if (item.adj.opacity > 0.005) {
+        item.lastVisOpacity = item.adj.opacity;
+        item.adj.opacity = 0;
+      } else {
+        item.adj.opacity = item.lastVisOpacity || 1;
+      }
+      applyVisibilityAndTint();
+      renderS5PhotoPills();
+      renderParamChips();
+      syncPrecisionBar();
+      update3DHud();
+    });
+
+    s5ShowAllBtn.addEventListener('click', restoreAllVisible);
+    s6ShowAllBtn.addEventListener('click', restoreAllVisible);
+
+    $('s5ResetPoseBtn').addEventListener('click', () => {
+      const item = getActiveAnalyzed();
+      if (!item) return;
+      item.adj = defaultAdj(item.pose.subjectDist ?? DEFAULT_DIST);
+      item.lastVisOpacity = 1;
+      applyPivotTransform(item);
+      updatePhotoGeometry(item);
+      applyVisibilityAndTint();
+      renderS5PhotoPills();
+      renderParamChips();
+      syncPrecisionBar();
+      showToast(`Reset #${state.activeIdx + 1}`);
+    });
+
+    $('s6BackOrderBtn').addEventListener('click', () => goToStep(3));
+    $('s6BackAlignBtn').addEventListener('click', () => goToStep(5));
+
+    fAlignBtn.addEventListener('click', () => alignCameraToItem(getActiveAnalyzed()));
+
+    fFrameBtn.addEventListener('click', () => {
+      state.coordFrame = state.coordFrame === 'photo' ? 'compass' : 'photo';
+      fFrameBtn.textContent = state.coordFrame === 'photo' ? '◎ Photo Axis' : '🧭 Compass';
+      fFrameBtn.classList.toggle('on', state.coordFrame === 'photo');
+      renderParamChips();
+      syncPrecisionBar();
+      update3DHud();
+      showToast(state.coordFrame === 'photo' ? 'Axes: Photo (Left/Right, Up/Down, Fwd/Back)' : 'Axes: Compass (East/West, Up/Down, North/South)');
+    });
+
+    fModeBtn.addEventListener('click', () => {
+      state.pointCloudOn = !state.pointCloudOn;
+      fModeBtn.textContent = state.pointCloudOn ? 'Points' : 'Mesh';
+      fModeBtn.classList.toggle('on', state.pointCloudOn);
+      fWireBtn.disabled = state.pointCloudOn;
+      rebuildAll3D();
+      renderParamChips();
+      syncPrecisionBar();
+      update3DHud();
+    });
+
+    fWireBtn.addEventListener('click', () => {
+      state.wireframeOn = !state.wireframeOn;
+      fWireBtn.classList.toggle('on', state.wireframeOn);
+      worldGroup.traverse((o) => {
+        if (o.userData.isDepthSurface && o.isMesh && o.material) o.material.wireframe = state.wireframeOn;
+      });
+    });
+
+    fTintBtn.addEventListener('click', () => {
+      state.tintEdit = !state.tintEdit;
+      fTintBtn.classList.toggle('on', state.tintEdit);
+      applyVisibilityAndTint();
+    });
+
+    fObjBtn.addEventListener('click', () => {
+      state.showObjects = !state.showObjects;
+      fObjBtn.classList.toggle('on', state.showObjects);
+      draw2DBackdrop();
+      applyVisibilityAndTint();
+    });
+
+    fFullBtn.addEventListener('click', () => {
+      state.fullscreen3D = !state.fullscreen3D;
+      thumbDeck.classList.toggle('hidden', state.fullscreen3D);
+      fFullBtn.textContent = state.fullscreen3D ? '✕' : '⛶';
+      requestAnimationFrame(() => {
+        const vw = stage3D.clientWidth || 360;
+        const vh = stage3D.clientHeight || 360;
+        renderer.setSize(vw, vh, false);
+        camera.aspect = vw / vh;
+        camera.updateProjectionMatrix();
+      });
+    });
+
+    window.addEventListener('resize', () => {
+      if (state.step === 3) {
+        if (state.s3View === 'stitch') drawS3Stitch();
+        if (state.s3View === 'map') drawS3Map();
+      } else if (state.step === 5 || state.step === 6) {
+        const vw = stage3D.clientWidth || 360;
+        const vh = stage3D.clientHeight || 360;
+        renderer.setSize(vw, vh, false);
+        camera.aspect = vw / vh;
+        camera.updateProjectionMatrix();
+      }
+    });
+
+    initThree();
+    refreshStep1Button();
+    updateStepperState();
+  </script>
+</body>
+</html>

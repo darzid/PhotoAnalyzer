@@ -1,0 +1,4872 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EXIF &amp; 3D FOV Map Inspector</title>
+  <style>
+    /* =========================================================================
+       Design Tokens & Base Reset (100% Self-Contained Dark-Slate Theme)
+       ========================================================================= */
+    :root {
+      --bg-950: #090b10;
+      --bg-900: #0f131b;
+      --bg-850: #141923;
+      --bg-800: #1b2230;
+      --bg-750: #232c3d;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text-primary: #f1f5f9;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --accent-soft: rgba(99, 102, 241, 0.16);
+      --accent-border: rgba(99, 102, 241, 0.42);
+      --accent-text: #a5b4fc;
+      --cyan: #38bdf8;
+      --emerald: #34d399;
+      --emerald-soft: rgba(52, 211, 153, 0.14);
+      --emerald-border: rgba(52, 211, 153, 0.36);
+      --amber: #fbbf24;
+      --amber-soft: rgba(251, 191, 36, 0.12);
+      --amber-border: rgba(251, 191, 36, 0.36);
+      --amber-text: #fde68a;
+      --rose: #fb7185;
+      --rose-soft: rgba(244, 63, 94, 0.16);
+      --rose-border: rgba(244, 63, 94, 0.48);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-full: 9999px;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background-color: var(--bg-950);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* Accessible visually-hidden file input (NEVER display:none for Android compatibility) */
+    #fileInput {
+      position: fixed;
+      top: -10px;
+      left: -10px;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 0 14px;
+    }
+
+    @media (min-width: 640px) {
+      .container {
+        padding: 0 20px;
+      }
+    }
+
+    /* =========================================================================
+       Top Header Bar
+       ========================================================================= */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(9, 11, 16, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .header-inner {
+      min-height: 58px;
+      padding-top: 8px;
+      padding-bottom: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), var(--cyan));
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35);
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .brand-sub {
+      margin: 0;
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .privacy-pill, .batch-stats-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: var(--radius-full);
+      font-size: 11px;
+      white-space: nowrap;
+    }
+
+    .privacy-pill {
+      background: var(--emerald-soft);
+      border: 1px solid var(--emerald-border);
+      color: var(--emerald);
+      font-weight: 500;
+    }
+
+    .batch-stats-pill {
+      background: var(--bg-800);
+      border: 1px solid var(--border-strong);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+    }
+
+    /* =========================================================================
+       Buttons & Interactive Controls
+       ========================================================================= */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.2;
+      cursor: pointer;
+      text-decoration: none;
+      user-select: none;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-sm {
+      padding: 6px 10px;
+      font-size: 12px;
+      border-radius: 7px;
+    }
+
+    .btn-xs {
+      padding: 4px 8px;
+      font-size: 11px;
+      border-radius: 6px;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.12);
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background: var(--bg-800);
+      color: var(--text-secondary);
+      border-color: var(--border-strong);
+    }
+
+    .btn-secondary:hover {
+      background: var(--bg-750);
+      color: var(--text-primary);
+    }
+
+    .btn-amber {
+      background: var(--amber-soft);
+      color: var(--amber);
+      border-color: var(--amber-border);
+    }
+
+    .btn-amber:hover {
+      background: rgba(251, 191, 36, 0.22);
+    }
+
+    /* =========================================================================
+       Global Error Banner & Toast Notifications
+       ========================================================================= */
+    .error-banner {
+      position: relative;
+      z-index: 99999;
+      margin: 14px 0;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: #2c1018;
+      border: 1.5px solid var(--rose-border);
+      color: #ffe4e6;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+    }
+
+    .error-banner-body {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .error-banner-title {
+      margin: 0 0 2px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--rose);
+    }
+
+    .error-banner-msg {
+      margin: 0;
+      font-size: 12px;
+      font-family: var(--font-mono);
+      word-break: break-word;
+    }
+
+    .error-close-btn {
+      background: transparent;
+      border: 1px solid rgba(255, 228, 230, 0.25);
+      color: #ffe4e6;
+      border-radius: 6px;
+      padding: 4px 8px;
+      cursor: pointer;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+
+    .toast-container {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      z-index: 99990;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: calc(100vw - 36px);
+      pointer-events: none;
+    }
+
+    .toast {
+      pointer-events: auto;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-800);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      font-size: 12px;
+      font-weight: 500;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+    }
+
+    .toast-success {
+      border-color: var(--emerald-border);
+      color: #d1fae5;
+    }
+
+    .toast-error {
+      border-color: var(--rose-border);
+      color: #ffe4e6;
+    }
+
+    /* =========================================================================
+       Shared Cards & Live Diagnostic Log
+       ========================================================================= */
+    .card {
+      background: var(--bg-900);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+
+    .mono-inline {
+      font-family: var(--font-mono);
+      font-size: 0.92em;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: var(--bg-800);
+      border: 1px solid var(--border);
+      color: var(--cyan);
+    }
+
+    .diag-panel {
+      margin-top: 18px;
+      background: var(--bg-900);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+
+    .diag-header {
+      padding: 8px 12px;
+      background: rgba(9, 11, 16, 0.6);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .diag-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .diag-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 8px var(--emerald);
+    }
+
+    .diag-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .diag-body {
+      max-height: 165px;
+      overflow-y: auto;
+      padding: 8px 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.45;
+      color: var(--text-muted);
+    }
+
+    .diag-line {
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin-bottom: 3px;
+    }
+
+    .diag-ok { color: var(--emerald); }
+    .diag-warn { color: var(--amber); }
+    .diag-error { color: var(--rose); }
+    .diag-info { color: var(--text-secondary); }
+
+    /* =========================================================================
+       Upload View (Statically Visible on Load — Never Opacity 0)
+       ========================================================================= */
+    .upload-wrap {
+      max-width: 780px;
+      margin: 24px auto 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .hero {
+      text-align: center;
+      padding: 4px 8px;
+    }
+
+    .hero h2 {
+      margin: 0 0 8px;
+      font-size: clamp(22px, 4vw, 30px);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .hero p {
+      margin: 0 auto;
+      max-width: 620px;
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    .status-banner {
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--text-primary);
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-banner.tone-warn {
+      background: var(--amber-soft);
+      border-color: var(--amber-border);
+      color: var(--amber-text);
+    }
+
+    .status-banner.tone-error {
+      background: var(--rose-soft);
+      border-color: var(--rose-border);
+      color: #ffe4e6;
+    }
+
+    .drop-zone {
+      background: var(--bg-900);
+      border: 2px dashed var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 28px 20px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .drop-zone.drag-active {
+      border-color: var(--cyan);
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    .drop-label-area {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      width: 100%;
+    }
+
+    .drop-icon-box {
+      width: 56px;
+      height: 56px;
+      border-radius: 14px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent-text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .drop-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .drop-title span {
+      color: var(--cyan);
+      text-decoration: underline;
+    }
+
+    .drop-sub {
+      margin: 0;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .drop-tip {
+      margin: 4px 0 0;
+      max-width: 600px;
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .privacy-box {
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: rgba(52, 211, 153, 0.07);
+      border: 1px solid var(--emerald-border);
+      color: var(--text-secondary);
+      font-size: 12px;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    /* =========================================================================
+       Loading State
+       ========================================================================= */
+    .loading-wrap {
+      max-width: 480px;
+      margin: 60px auto;
+      padding: 28px 20px;
+      text-align: center;
+      background: var(--bg-900);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+    }
+
+    .spinner-box {
+      width: 48px;
+      height: 48px;
+      margin: 0 auto 14px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--cyan);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    @keyframes spinAnim {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .spin {
+      animation: spinAnim 0.9s linear infinite;
+    }
+
+    .loading-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .loading-sub {
+      margin: 6px 0 0;
+      font-size: 12px;
+      color: var(--text-muted);
+      word-break: break-word;
+    }
+
+    .progress-track {
+      width: 100%;
+      max-width: 340px;
+      height: 7px;
+      margin: 16px auto 0;
+      border-radius: var(--radius-full);
+      background: var(--bg-800);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--cyan));
+      transition: width 0.18s ease;
+    }
+
+    /* =========================================================================
+       Map-Centric 2-Column Workspace (#workspaceView)
+       ========================================================================= */
+    .workspace-stack {
+      padding: 16px 0 42px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (min-width: 980px) {
+      .workspace-grid {
+        grid-template-columns: minmax(0, 63%) minmax(0, 37%);
+      }
+    }
+
+    /* Left Column: Map Card */
+    .map-card-body {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .gps-map-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .gps-map-controls-left, .gps-map-controls-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .gps-pill-group {
+      display: inline-flex;
+      align-items: center;
+      background: var(--bg-950);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .gps-reach-label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      padding: 0 6px;
+      letter-spacing: 0.04em;
+    }
+
+    .gps-pill-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background-color 0.14s ease, color 0.14s ease;
+    }
+
+    .gps-pill-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .gps-pill-btn.active {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .gps-map-canvas-wrap {
+      position: relative;
+      width: 100%;
+      height: 48vh;
+      min-height: 320px;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-950);
+    }
+
+    @media (min-width: 980px) {
+      .gps-map-canvas-wrap {
+        height: 610px;
+        min-height: 540px;
+      }
+    }
+
+    #gps-map {
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      background: #0b1120;
+    }
+
+    .gps-map-hud {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 450;
+      max-width: 265px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(9, 11, 16, 0.86);
+      border: 1px solid var(--border-strong);
+      backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      pointer-events: none;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+    }
+
+    .gps-hud-dial {
+      width: 38px;
+      height: 38px;
+      flex-shrink: 0;
+    }
+
+    .gps-hud-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .gps-hud-heading {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .gps-hud-sub {
+      font-size: 10px;
+      color: var(--text-muted);
+      line-height: 1.3;
+    }
+
+    .gps-hud-attitude {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 2px;
+    }
+
+    .gps-hud-pill {
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: #bae6fd;
+    }
+
+    .gps-map-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 460;
+      background: rgba(9, 11, 16, 0.82);
+      backdrop-filter: blur(4px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+      gap: 8px;
+      color: var(--text-secondary);
+      font-size: 13px;
+    }
+
+    .gps-map-status {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      min-height: 24px;
+    }
+
+    .gps-map-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--bg-950);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .gps-map-status-pill strong {
+      font-family: var(--font-sans);
+      font-size: 10px;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+
+    /* Right Column: Active Photo Viewer + Batch Selection List */
+    .side-column {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .viewer-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      background: var(--bg-950);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      cursor: zoom-in;
+    }
+
+    .viewer-stage img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .viewer-nav-btn {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid var(--border-strong);
+      background: rgba(9, 11, 16, 0.78);
+      color: var(--text-primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 4;
+      font-size: 13px;
+    }
+
+    .viewer-nav-btn:hover {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .viewer-nav-prev { left: 10px; }
+    .viewer-nav-next { right: 10px; }
+
+    .viewer-index-pill {
+      position: absolute;
+      top: 9px;
+      left: 9px;
+      z-index: 4;
+      padding: 4px 9px;
+      border-radius: var(--radius-full);
+      background: rgba(9, 11, 16, 0.82);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    .viewer-color-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .viewer-zoom-hint {
+      position: absolute;
+      bottom: 8px;
+      right: 9px;
+      z-index: 4;
+      padding: 3px 7px;
+      border-radius: 6px;
+      background: rgba(9, 11, 16, 0.72);
+      color: var(--text-muted);
+      font-size: 10px;
+      pointer-events: none;
+    }
+
+    .preview-fallback {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 16px;
+      color: var(--text-muted);
+      gap: 4px;
+    }
+
+    .viewer-body {
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .viewer-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .file-name-val {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .zip-pill-sm {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: var(--radius-full);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent-text);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      max-width: 50%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .info-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 7px;
+      border-radius: 6px;
+      background: var(--bg-950);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .info-pill strong {
+      font-family: var(--font-sans);
+      font-size: 9px;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+
+    .info-pill.pill-gps {
+      background: var(--emerald-soft);
+      border-color: var(--emerald-border);
+      color: var(--emerald);
+    }
+
+    .info-pill.pill-warn {
+      background: var(--amber-soft);
+      border-color: var(--amber-border);
+      color: var(--amber);
+    }
+
+    .info-pill.pill-ypr {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: rgba(56, 189, 248, 0.35);
+      color: #7dd3fc;
+    }
+
+    /* Batch Photo Selection List Card */
+    .batch-list-header {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(9, 11, 16, 0.5);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .batch-list-title {
+      margin: 0;
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge-mono {
+      padding: 2px 7px;
+      border-radius: var(--radius-full);
+      background: var(--bg-800);
+      border: 1px solid var(--border-strong);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--cyan);
+    }
+
+    .batch-list-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .batch-list-scroll {
+      max-height: 310px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .photo-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 12px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+      cursor: pointer;
+      user-select: none;
+      transition: background-color 0.12s ease;
+    }
+
+    .photo-row:last-child {
+      border-bottom: none;
+    }
+
+    .photo-row:hover {
+      background: rgba(30, 41, 59, 0.55);
+    }
+
+    .photo-row.active {
+      background: rgba(99, 102, 241, 0.18);
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+
+    .photo-row-check {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .photo-row-check:disabled {
+      opacity: 0.32;
+      cursor: not-allowed;
+    }
+
+    .photo-row-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      border: 1.5px solid rgba(255, 255, 255, 0.7);
+    }
+
+    .photo-row-thumb {
+      width: 40px;
+      height: 30px;
+      border-radius: 6px;
+      object-fit: cover;
+      background: var(--bg-950);
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .photo-row-info {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .photo-row-name {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .photo-row-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .row-badge {
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+    }
+
+    .row-badge-gps {
+      background: var(--emerald-soft);
+      border: 1px solid var(--emerald-border);
+      color: var(--emerald);
+    }
+
+    .row-badge-3d {
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #7dd3fc;
+    }
+
+    .row-badge-warn {
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      color: var(--amber);
+    }
+
+    .row-badge-none {
+      background: var(--bg-800);
+      border: 1px solid var(--border);
+      color: var(--text-dim);
+    }
+
+    .batch-list-hint {
+      padding: 7px 10px;
+      border-top: 1px solid var(--border);
+      background: rgba(9, 11, 16, 0.45);
+      font-size: 10px;
+      color: var(--text-dim);
+      text-align: center;
+    }
+
+    /* =========================================================================
+       Below-Map Active Photo Details: Summary, GPS Card, Orientation Card
+       ========================================================================= */
+    .summary-strip {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    @media (min-width: 640px) {
+      .summary-strip {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+    }
+
+    @media (min-width: 1100px) {
+      .summary-strip {
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+      }
+    }
+
+    .summary-tile {
+      background: var(--bg-900);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      min-width: 0;
+    }
+
+    .summary-label {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-dim);
+      margin-bottom: 4px;
+    }
+
+    .summary-val {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .detail-cards-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+
+    @media (min-width: 900px) {
+      .detail-cards-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .detail-card-head {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(9, 11, 16, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .detail-card-head h3 {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .detail-card-body {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .gps-coord-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-950);
+      border: 1px solid var(--border);
+    }
+
+    .gps-dec-val {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--emerald);
+    }
+
+    .gps-dms-val {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .warn-box {
+      padding: 11px 13px;
+      border-radius: var(--radius-md);
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      color: var(--amber-text);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .warn-box-title {
+      margin: 0 0 4px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--amber);
+    }
+
+    .zeroed-tags-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin: 8px 0;
+    }
+
+    .zeroed-tag-chip {
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: rgba(9, 11, 16, 0.6);
+      border: 1px solid var(--amber-border);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--amber-text);
+    }
+
+    /* Orientation Card with Live SVG Horizon Gauge */
+    .orient-layout {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .horizon-svg {
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+    }
+
+    .ypr-cards {
+      flex: 1;
+      min-width: 200px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .ypr-box {
+      padding: 9px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-950);
+      border: 1px solid var(--border);
+    }
+
+    .ypr-box-label {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+
+    .ypr-box-val {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--cyan);
+      margin-top: 2px;
+    }
+
+    .ypr-box-sub {
+      display: block;
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .user-comment-raw {
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-950);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+      word-break: break-word;
+    }
+
+    /* =========================================================================
+       Searchable Categorized Metadata Table
+       ========================================================================= */
+    .inspector-toolbar {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(9, 11, 16, 0.5);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .tabs-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .tab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg-850);
+      color: var(--text-muted);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .tab-btn:hover {
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .tab-count {
+      padding: 1px 6px;
+      border-radius: var(--radius-full);
+      background: rgba(9, 11, 16, 0.35);
+      font-family: var(--font-mono);
+      font-size: 10px;
+    }
+
+    .toolbar-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-input {
+      width: 210px;
+      max-width: 100%;
+      padding: 6px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-950);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 12px;
+    }
+
+    .search-input:focus {
+      outline: none;
+      border-color: var(--cyan);
+    }
+
+    .table-wrap {
+      max-height: 460px;
+      overflow: auto;
+    }
+
+    .meta-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .meta-table th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      text-align: left;
+      padding: 9px 12px;
+      background: var(--bg-850);
+      border-bottom: 1px solid var(--border-strong);
+      color: var(--text-muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .meta-table td {
+      padding: 8px 12px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+      vertical-align: top;
+    }
+
+    .col-tag {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      color: var(--accent-text);
+      width: 28%;
+      word-break: break-word;
+    }
+
+    .col-seg {
+      width: 14%;
+      white-space: nowrap;
+    }
+
+    .col-val {
+      font-family: var(--font-mono);
+      color: var(--text-secondary);
+      word-break: break-word;
+    }
+
+    .seg-badge {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--bg-800);
+      border: 1px solid var(--border);
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .table-empty {
+      padding: 28px 16px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    .json-view {
+      max-height: 460px;
+      overflow: auto;
+      padding: 14px;
+      background: var(--bg-950);
+    }
+
+    .json-pre {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.5;
+      color: #a5f3fc;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    @media (max-width: 639px) {
+      .hide-sm {
+        display: none;
+      }
+    }
+
+    /* =========================================================================
+       Fullscreen Photo Lightbox Modal (Starts with .hidden)
+       ========================================================================= */
+    .lightbox-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 9000;
+      background: rgba(5, 7, 11, 0.94);
+      backdrop-filter: blur(8px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .lightbox-bar {
+      position: absolute;
+      top: 14px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      z-index: 2;
+    }
+
+    .lightbox-caption {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-primary);
+      background: rgba(15, 19, 27, 0.88);
+      padding: 6px 12px;
+      border-radius: var(--radius-full);
+      border: 1px solid var(--border-strong);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 75vw;
+    }
+
+    .lightbox-img {
+      max-width: 94vw;
+      max-height: 84vh;
+      object-fit: contain;
+      border-radius: var(--radius-md);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+    }
+
+    /* =========================================================================
+       CRITICAL: .hidden MUST BE AT THE VERY END OF <style> SO IT ALWAYS WINS
+       ========================================================================= */
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <!-- Native File Input directly under <body>.
+       NO accept attribute so Android opens the system Files browser instead of the GPS-stripping Photo Picker. -->
+  <input type="file" id="fileInput" multiple />
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- Fullscreen Photo Lightbox Modal (strictly hidden on load) -->
+  <div id="lightboxModal" class="lightbox-modal hidden" role="dialog" aria-modal="true" aria-label="Full photo preview">
+    <div class="lightbox-bar">
+      <span id="lightboxCaption" class="lightbox-caption"></span>
+      <button id="btnCloseLightbox" type="button" class="btn btn-secondary btn-sm">Close (Esc)</button>
+    </div>
+    <button id="btnLightboxPrev" type="button" class="viewer-nav-btn viewer-nav-prev" aria-label="Previous photo">&#9664;</button>
+    <img id="lightboxImg" class="lightbox-img" src="" alt="Full-size photo preview" />
+    <button id="btnLightboxNext" type="button" class="viewer-nav-btn viewer-nav-next" aria-label="Next photo">&#9654;</button>
+  </div>
+
+  <!-- Top Navigation Bar -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M14.31 8l5.74 9.94M9.69 8h11.48M7.38 12l5.74-9.94M9.69 16L3.95 6.06M14.31 16H2.83M16.62 12l-5.74 9.94" />
+          </svg>
+        </div>
+        <div style="min-width:0;">
+          <h1 class="brand-title">EXIF &amp; 3D FOV Map</h1>
+          <p class="brand-sub">Batch Photo, ZIP &amp; Open Camera 3D Cone Inspector</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span id="batchStatsPill" class="batch-stats-pill hidden">0 photos</span>
+
+        <div id="headerPrivacyPill" class="privacy-pill">
+          <span>100% Local</span>
+        </div>
+
+        <label id="headerAddLabel" for="fileInput" data-load-mode="append" class="btn btn-secondary btn-sm hidden picker-trigger" title="Add more photos or ZIP archives">
+          <span>+ Add More</span>
+        </label>
+
+        <label id="headerLoadNewLabel" for="fileInput" data-load-mode="replace" class="btn btn-primary btn-sm hidden picker-trigger" title="Start a new batch">
+          <span>Load New</span>
+        </label>
+
+        <button id="btnExportBatch" type="button" class="btn btn-secondary btn-sm hidden" title="Export all loaded photos metadata as JSON">
+          <span>Export Batch (JSON)</span>
+        </button>
+
+        <button id="btnToggleHeaderLog" type="button" class="btn btn-secondary btn-sm hidden" title="Toggle Live Diagnostic Log">
+          <span>Log</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- High-Contrast Global Error Banner (z-index: 99999) -->
+    <div id="errorBanner" class="error-banner hidden" role="alert">
+      <div class="error-banner-body">
+        <div style="min-width:0;">
+          <p id="errorBannerTitle" class="error-banner-title">Runtime Error</p>
+          <p id="errorBannerText" class="error-banner-msg"></p>
+        </div>
+      </div>
+      <button id="btnDismissError" type="button" class="error-close-btn" aria-label="Dismiss error">Dismiss</button>
+    </div>
+
+    <!-- Toggleable Workspace Diagnostic Log Drawer -->
+    <div id="workspaceDiagDrawer" class="diag-panel hidden" style="margin-top:14px;">
+      <div class="diag-header">
+        <div class="diag-title">
+          <span class="diag-dot"></span>
+          <span>Live Diagnostic Log</span>
+        </div>
+        <div class="diag-actions">
+          <button type="button" class="btn btn-secondary btn-xs btn-copy-log">Copy Log</button>
+          <button type="button" class="btn btn-secondary btn-xs btn-clear-log">Clear</button>
+        </div>
+      </div>
+      <div id="workspaceDiagBody" class="diag-body"></div>
+    </div>
+
+    <!-- =====================================================================
+         1. UPLOAD VIEW (Statically Visible on Initial Page Load)
+         ===================================================================== -->
+    <section id="uploadView" class="upload-wrap">
+      <div class="hero">
+        <h2>Batch Map &amp; 3D FOV Photo Inspector</h2>
+        <p>Drop multiple photos or <span class="mono-inline">.zip</span> archives to plot GPS locations, 3D Pitch/Roll/Yaw viewing cones, and full EXIF metadata on one interactive map.</p>
+      </div>
+
+      <div id="uploadStatusBanner" class="status-banner hidden">
+        <svg id="uploadStatusSpinner" class="spin hidden" width="16" height="16" fill="none" viewBox="0 0 24 24">
+          <circle opacity="0.25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path opacity="0.85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+        </svg>
+        <span id="uploadStatusText"></span>
+      </div>
+
+      <div id="dropZone" class="drop-zone">
+        <label for="fileInput" data-load-mode="replace" class="drop-label-area picker-trigger">
+          <div class="drop-icon-box">
+            <svg width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+            </svg>
+          </div>
+          <p class="drop-title">Drop photos or ZIP archives here, or <span>browse files</span></p>
+          <p class="drop-sub">Supports JPEG, TIFF, PNG, WebP, HEIC/HEIF, AVIF, and multi-photo .ZIP archives</p>
+        </label>
+
+        <label for="fileInput" data-load-mode="replace" class="btn btn-primary picker-trigger" style="padding:12px 22px;font-size:14px;">
+          <span>Choose Photos or ZIP from Files</span>
+        </label>
+
+        <p class="drop-tip">
+          <strong>Android GPS Workaround:</strong> Compress your original photos into a <span class="mono-inline">.zip</span> in your phone's Files app and select the <span class="mono-inline">.zip</span> here to bypass Android's GPS scrubbing and preserve Open Camera Yaw/Pitch/Roll.
+        </p>
+      </div>
+
+      <div class="privacy-box">
+        <div>
+          <strong>100% Local Processing:</strong> Your photos and ZIP files never leave your device. ZIP decompression, binary EXIF/GPS/UserComment parsing, and 3D frustum math all execute locally in your browser.
+        </div>
+      </div>
+
+      <!-- Always-Visible Live Diagnostic Log on Upload View -->
+      <div class="diag-panel">
+        <div class="diag-header">
+          <div class="diag-title">
+            <span class="diag-dot"></span>
+            <span>Live Diagnostic Log</span>
+          </div>
+          <div class="diag-actions">
+            <button type="button" class="btn btn-secondary btn-xs btn-copy-log">Copy Log</button>
+            <button type="button" class="btn btn-secondary btn-xs btn-clear-log">Clear</button>
+          </div>
+        </div>
+        <div id="uploadDiagBody" class="diag-body"></div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         2. LOADING VIEW (Hidden on Initial Load)
+         ===================================================================== -->
+    <section id="loadingView" class="loading-wrap hidden">
+      <div class="spinner-box">
+        <svg class="spin" width="24" height="24" fill="none" viewBox="0 0 24 24">
+          <circle opacity="0.25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path opacity="0.85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+        </svg>
+      </div>
+      <p id="loadingTitle" class="loading-title">Processing files…</p>
+      <p id="loadingSubtitle" class="loading-sub">Reading EXIF, GPS, and Open Camera orientation</p>
+      <div class="progress-track">
+        <div id="loadingProgressFill" class="progress-fill"></div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         3. MAP-CENTRIC 2-COLUMN WORKSPACE (Hidden on Initial Load)
+         ===================================================================== -->
+    <section id="workspaceView" class="workspace-stack hidden">
+
+      <!-- Central 2-Column Grid: Map (Left 63%) + Active Photo Viewer & Selection List (Right 37%) -->
+      <div class="workspace-grid">
+
+        <!-- LEFT COLUMN: Central Interactive Batch Map -->
+        <div class="card">
+          <div class="map-card-body">
+            <div id="mapToolbar" class="gps-map-toolbar">
+              <div class="gps-map-controls-left">
+                <div class="gps-pill-group" role="group" aria-label="Map layer">
+                  <button type="button" data-map-layer="street" class="gps-pill-btn active">Street</button>
+                  <button type="button" data-map-layer="satellite" class="gps-pill-btn">Satellite</button>
+                </div>
+
+                <div class="gps-pill-group" role="group" aria-label="3D FOV mode">
+                  <button type="button" data-cone-mode="3d" class="gps-pill-btn active">3D: ON</button>
+                  <button type="button" data-cone-mode="2d" class="gps-pill-btn">2D</button>
+                </div>
+
+                <div class="gps-pill-group" role="group" aria-label="Bearing source">
+                  <span class="gps-reach-label">Bearing</span>
+                  <button type="button" data-bearing-source="gps" class="gps-pill-btn active">GPS</button>
+                  <button type="button" data-bearing-source="yaw" class="gps-pill-btn">Yaw</button>
+                </div>
+
+                <div class="gps-pill-group" role="group" aria-label="Cone reach">
+                  <span class="gps-reach-label">Reach</span>
+                  <button type="button" data-cone-reach="50" class="gps-pill-btn">50m</button>
+                  <button type="button" data-cone-reach="150" class="gps-pill-btn active">150m</button>
+                  <button type="button" data-cone-reach="500" class="gps-pill-btn">500m</button>
+                  <button type="button" data-cone-reach="2000" class="gps-pill-btn">2km</button>
+                  <button type="button" data-cone-reach="10000" class="gps-pill-btn">10km</button>
+                </div>
+              </div>
+
+              <div class="gps-map-controls-right">
+                <button id="btnMapFitAll" type="button" class="btn btn-secondary btn-xs">Fit All</button>
+                <button id="btnMapRecenterActive" type="button" class="btn btn-secondary btn-xs">Recenter Active</button>
+              </div>
+            </div>
+
+            <div class="gps-map-canvas-wrap">
+              <div id="gps-map"></div>
+              <div id="gpsMapHud" class="gps-map-hud hidden"></div>
+              <div id="gpsMapOverlay" class="gps-map-overlay hidden"></div>
+            </div>
+
+            <div id="gpsMapStatus" class="gps-map-status"></div>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN: Active Photo Viewer + Batch Photo Selection List -->
+        <div class="side-column">
+
+          <!-- a) Active Photo Viewer Card -->
+          <div class="card">
+            <div id="viewerStage" class="viewer-stage" title="Click to open fullscreen preview">
+              <span class="viewer-index-pill">
+                <span id="viewerColorDot" class="viewer-color-dot"></span>
+                <span id="viewerIndexText">0 / 0</span>
+              </span>
+              <button id="btnViewerPrev" type="button" class="viewer-nav-btn viewer-nav-prev" aria-label="Previous photo">&#9664;</button>
+              <img id="previewImg" src="" alt="Active photo preview" />
+              <div id="previewFallback" class="preview-fallback hidden">
+                <span style="font-size:12px;font-weight:600;color:var(--text-secondary);">Preview unavailable in this browser</span>
+                <span style="font-size:11px;color:var(--text-dim);">Metadata &amp; GPS extracted below</span>
+              </div>
+              <button id="btnViewerNext" type="button" class="viewer-nav-btn viewer-nav-next" aria-label="Next photo">&#9654;</button>
+              <span class="viewer-zoom-hint">Click to zoom</span>
+            </div>
+
+            <div class="viewer-body">
+              <div class="viewer-title-row">
+                <p id="viewerFileName" class="file-name-val">—</p>
+                <span id="viewerZipBadge" class="zip-pill-sm hidden"></span>
+              </div>
+              <div id="viewerPills" class="pill-row"></div>
+            </div>
+          </div>
+
+          <!-- b) Batch Photo Selection List Card -->
+          <div class="card">
+            <div class="batch-list-header">
+              <h2 class="batch-list-title">
+                <span>Photo Selection</span>
+                <span id="batchPlottedBadge" class="badge-mono">Plotted: 0 / 0</span>
+              </h2>
+              <div class="batch-list-actions">
+                <button id="btnSelectAllGps" type="button" class="btn btn-secondary btn-xs">All GPS</button>
+                <button id="btnSelectNone" type="button" class="btn btn-secondary btn-xs">None</button>
+                <button id="btnSelectActiveOnly" type="button" class="btn btn-secondary btn-xs">Active Only</button>
+              </div>
+            </div>
+            <div id="batchPhotoList" class="batch-list-scroll"></div>
+            <div class="batch-list-hint">Click to view &bull; Double-click to plot &amp; zoom &bull; &#9664; / &#9654; keys to browse</div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- BELOW CENTRAL WORKSPACE: Active Photo Summary Strip -->
+      <div id="summaryStrip" class="summary-strip"></div>
+
+      <!-- BELOW CENTRAL WORKSPACE: GPS Details Card & Camera Orientation Card -->
+      <div class="detail-cards-grid">
+
+        <!-- GPS Details & 4-State Diagnostic Card -->
+        <div class="card">
+          <div class="detail-card-head">
+            <h3>GPS Location &amp; Diagnostics</h3>
+            <span id="gpsCardBadge" class="badge-mono">—</span>
+          </div>
+          <div class="detail-card-body">
+            <!-- Valid GPS -->
+            <div id="gpsFoundBox" class="hidden" style="display:flex;flex-direction:column;gap:10px;">
+              <div class="gps-coord-row">
+                <div style="min-width:0;">
+                  <div id="gpsDecimalVal" class="gps-dec-val">—</div>
+                  <div id="gpsDmsVal" class="gps-dms-val">—</div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                  <button id="btnCopyCoords" type="button" class="btn btn-secondary btn-xs">Copy</button>
+                  <a id="linkGoogleMaps" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-xs">Google Maps</a>
+                  <a id="linkOsm" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-xs">OSM</a>
+                </div>
+              </div>
+              <div id="gpsExtraPills" class="pill-row"></div>
+            </div>
+
+            <!-- Zeroed GPS -->
+            <div id="gpsZeroedBox" class="warn-box hidden">
+              <p class="warn-box-title">Zeroed-Out GPS Tags Detected (Android OS Redaction)</p>
+              <p style="margin:0;">GPS tags exist in this file, but Android overwrote them with zeros before passing the image to the browser. Compress the original photo into a <span class="mono-inline">.zip</span> in your Files app and load the ZIP here.</p>
+              <div id="gpsZeroedTags" class="zeroed-tags-wrap"></div>
+              <div style="display:flex;gap:6px;margin-top:6px;">
+                <button id="btnJumpGpsTab" type="button" class="btn btn-amber btn-xs">View GPS Tab</button>
+                <button id="btnJumpJsonTab" type="button" class="btn btn-secondary btn-xs">View Raw JSON</button>
+              </div>
+            </div>
+
+            <!-- Likely Stripped GPS -->
+            <div id="gpsStrippedBox" class="warn-box hidden">
+              <p class="warn-box-title">GPS Likely Stripped by Android Photo Picker</p>
+              <p id="gpsStrippedReason" style="margin:0;"></p>
+            </div>
+
+            <!-- No GPS -->
+            <div id="gpsNoneBox" class="hidden" style="font-size:12px;color:var(--text-muted);">
+              No GPS metadata tags were found in this photo's bytes.
+            </div>
+          </div>
+        </div>
+
+        <!-- Camera Orientation Card (Open Camera UserComment Yaw/Pitch/Roll) -->
+        <div class="card">
+          <div class="detail-card-head">
+            <h3>Camera Orientation (Yaw / Pitch / Roll)</h3>
+            <span id="orientSourceBadge" class="badge-mono">—</span>
+          </div>
+          <div class="detail-card-body">
+            <div id="orientContentBox" class="hidden" style="display:flex;flex-direction:column;gap:10px;">
+              <div class="orient-layout">
+                <svg id="orientHorizonSvg" class="horizon-svg" viewBox="0 0 100 100" aria-label="Pitch and Roll Horizon Indicator"></svg>
+                <div id="orientYprCards" class="ypr-cards"></div>
+              </div>
+              <div>
+                <span class="summary-label">Decoded UserComment</span>
+                <div id="orientRawComment" class="user-comment-raw">—</div>
+              </div>
+            </div>
+            <div id="orientEmptyBox" style="font-size:12px;color:var(--text-muted);">
+              No Open Camera Yaw / Pitch / Roll values found in EXIF <span class="mono-inline">UserComment</span> (tag 0x9286) or JPEG comments.
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- BELOW CENTRAL WORKSPACE: Searchable Categorized Metadata Table -->
+      <div id="inspectorCard" class="card">
+        <div class="inspector-toolbar">
+          <div id="categoryTabs" class="tabs-bar">
+            <button type="button" data-tab="all" class="tab-btn active">
+              <span>All</span>
+              <span data-count="all" class="tab-count">0</span>
+            </button>
+            <button type="button" data-tab="exif" class="tab-btn">
+              <span>Camera / EXIF</span>
+              <span data-count="exif" class="tab-count">0</span>
+            </button>
+            <button type="button" data-tab="gps" class="tab-btn">
+              <span>GPS</span>
+              <span data-count="gps" class="tab-count">0</span>
+            </button>
+            <button type="button" data-tab="orientation" class="tab-btn">
+              <span>Orientation</span>
+              <span data-count="orientation" class="tab-count">0</span>
+            </button>
+            <button type="button" data-tab="xmp_iptc" class="tab-btn">
+              <span>XMP / IPTC</span>
+              <span data-count="xmp_iptc" class="tab-count">0</span>
+            </button>
+            <button type="button" data-tab="json" class="tab-btn">
+              <span>Raw JSON</span>
+            </button>
+          </div>
+
+          <div class="toolbar-right">
+            <div class="search-box">
+              <input id="searchInput" type="text" class="search-input" placeholder="Search tags or values…" />
+            </div>
+            <button id="btnCopyJson" type="button" class="btn btn-secondary btn-xs">Copy JSON</button>
+            <button id="btnDownloadJson" type="button" class="btn btn-secondary btn-xs">Download JSON</button>
+            <button id="btnDownloadCsv" type="button" class="btn btn-secondary btn-xs">Download CSV</button>
+          </div>
+        </div>
+
+        <div id="tableView" class="table-wrap">
+          <table class="meta-table">
+            <thead>
+              <tr>
+                <th class="col-tag">Tag Name</th>
+                <th class="col-seg hide-sm">Segment</th>
+                <th class="col-val">Value</th>
+              </tr>
+            </thead>
+            <tbody id="metadataTbody"></tbody>
+          </table>
+          <div id="tableEmptyState" class="table-empty hidden">No metadata tags match your current filter.</div>
+        </div>
+
+        <div id="jsonView" class="json-view hidden">
+          <pre id="rawJsonPre" class="json-pre"></pre>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- =========================================================================
+       EARLY STANDALONE ERROR GUARD SCRIPT
+       Attaches before main app script so any syntax or runtime error is shown.
+       ========================================================================= -->
+  <script>
+    (function () {
+      const entries = [];
+
+      function timeStamp() {
+        const d = new Date();
+        return d.toTimeString().split(' ')[0] + '.' + String(d.getMilliseconds()).padStart(3, '0');
+      }
+
+      function renderDiagTargets() {
+        const ids = ['uploadDiagBody', 'workspaceDiagBody'];
+        for (let i = 0; i < ids.length; i++) {
+          const el = document.getElementById(ids[i]);
+          if (!el) continue;
+          el.innerHTML = '';
+          for (let j = 0; j < entries.length; j++) {
+            const item = entries[j];
+            const div = document.createElement('div');
+            div.className = 'diag-line diag-' + item.level;
+            div.textContent = '[' + item.ts + '] [' + item.level.toUpperCase() + '] ' + item.message;
+            el.appendChild(div);
+          }
+          el.scrollTop = el.scrollHeight;
+        }
+      }
+
+      function log(message, level) {
+        entries.push({ ts: timeStamp(), level: level || 'info', message: String(message) });
+        if (entries.length > 350) entries.shift();
+        renderDiagTargets();
+      }
+
+      function showError(message, title) {
+        const banner = document.getElementById('errorBanner');
+        const titleEl = document.getElementById('errorBannerTitle');
+        const textEl = document.getElementById('errorBannerText');
+        if (titleEl) titleEl.textContent = title || 'Application Error';
+        if (textEl) textEl.textContent = String(message);
+        if (banner) banner.classList.remove('hidden');
+        log((title ? title + ': ' : '') + message, 'error');
+      }
+
+      function hideError() {
+        const banner = document.getElementById('errorBanner');
+        if (banner) banner.classList.add('hidden');
+      }
+
+      function clear() {
+        entries.length = 0;
+        renderDiagTargets();
+      }
+
+      window.__exifDiag = {
+        log: log,
+        showError: showError,
+        hideError: hideError,
+        clear: clear,
+        getEntries: function () { return entries.slice(); }
+      };
+
+      window.onerror = function (msg, src, line, col) {
+        showError(msg + (line ? ' (line ' + line + (col ? ':' + col : '') + ')' : ''), 'Uncaught Script Error');
+        return false;
+      };
+
+      window.onunhandledrejection = function (event) {
+        const reason = event && event.reason;
+        const text = reason && reason.message ? reason.message : String(reason || 'Unhandled Promise Rejection');
+        showError(text, 'Unhandled Promise Rejection');
+      };
+    })();
+  </script>
+
+  <!-- =========================================================================
+       MAIN APPLICATION SCRIPT
+       ========================================================================= -->
+  <script>
+    (function () {
+      'use strict';
+
+      const diag = window.__exifDiag;
+      const diagLog = (msg, level = 'info') => diag && diag.log(msg, level);
+      const showGlobalError = (msg, title = 'Error') => diag && diag.showError(msg, title);
+      const hideGlobalError = () => diag && diag.hideError();
+
+      const byId = (id) => document.getElementById(id);
+      const on = (id, evt, fn) => {
+        const el = byId(id);
+        if (el) el.addEventListener(evt, fn);
+      };
+
+      // =========================================================================
+      // Utility Formatters & Math Helpers
+      // =========================================================================
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function isValidNumber(v) {
+        return typeof v === 'number' && Number.isFinite(v);
+      }
+
+      function formatBytes(bytes) {
+        if (!isValidNumber(bytes) || bytes < 0) return '0 B';
+        if (bytes < 1024) return `${bytes} B`;
+        const units = ['KB', 'MB', 'GB'];
+        let val = bytes / 1024;
+        let idx = 0;
+        while (val >= 1024 && idx < units.length - 1) {
+          val /= 1024;
+          idx++;
+        }
+        return `${val.toFixed(val < 10 ? 2 : 1)} ${units[idx]}`;
+      }
+
+      function formatShutterSpeed(sec) {
+        if (!isValidNumber(sec) || sec <= 0) return '—';
+        if (sec >= 1) return `${Number(sec.toFixed(2))}s`;
+        const denom = Math.round(1 / sec);
+        return denom > 0 ? `1/${denom}s` : `${sec.toFixed(4)}s`;
+      }
+
+      function formatDate(val) {
+        if (!val) return '';
+        if (val instanceof Date && !Number.isNaN(val.getTime())) {
+          return val.toISOString().replace('T', ' ').slice(0, 19);
+        }
+        const s = String(val).trim();
+        // EXIF format "YYYY:MM:DD HH:MM:SS"
+        const m = s.match(/^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}:\d{2}:\d{2})/);
+        if (m) return `${m[1]}-${m[2]}-${m[3]} ${m[4]}`;
+        return s;
+      }
+
+      function formatDistanceLabel(meters) {
+        if (!isValidNumber(meters)) return '—';
+        if (meters >= 1000) return `${(meters / 1000).toFixed(meters >= 10000 ? 1 : 2)}km`;
+        return `${Math.round(meters)}m`;
+      }
+
+      function decimalToDms(deg, isLat) {
+        const dir = isLat ? (deg >= 0 ? 'N' : 'S') : (deg >= 0 ? 'E' : 'W');
+        const abs = Math.abs(deg);
+        const d = Math.floor(abs);
+        const minFloat = (abs - d) * 60;
+        const m = Math.floor(minFloat);
+        const s = (minFloat - m) * 60;
+        return `${d}° ${m}' ${s.toFixed(2)}" ${dir}`;
+      }
+
+      function bearingToCardinal16(deg) {
+        const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+        const norm = ((deg % 360) + 360) % 360;
+        return dirs[Math.round(norm / 22.5) % 16];
+      }
+
+      function bytesToHex(buffer, count = 8) {
+        const u8 = new Uint8Array(buffer, 0, Math.min(count, buffer.byteLength));
+        return Array.from(u8).map(b => b.toString(16).padStart(2, '0')).join(' ');
+      }
+
+      function jsonReplacer(key, val) {
+        if (val instanceof Uint8Array || ArrayBuffer.isView(val)) {
+          const arr = Array.from(val.slice(0, 24));
+          return val.length > 24 ? `[TypedArray(${val.length}): ${arr.join(', ')}…]` : arr;
+        }
+        return val;
+      }
+
+      function formatValue(val) {
+        if (val === null || val === undefined) return '—';
+        if (val instanceof Date) return formatDate(val);
+        if (val instanceof Uint8Array || ArrayBuffer.isView(val)) {
+          const preview = Array.from(val.slice(0, 16)).map(b => b.toString(16).padStart(2, '0')).join(' ');
+          return val.length > 16 ? `Binary(${val.length}B): ${preview} …` : `Binary(${val.length}B): ${preview}`;
+        }
+        if (Array.isArray(val)) {
+          return val.map(v => (isValidNumber(v) ? Number(v.toFixed(6)) : String(v))).join(', ');
+        }
+        if (typeof val === 'object') {
+          try { return JSON.stringify(val, jsonReplacer); } catch { return String(val); }
+        }
+        if (typeof val === 'number') {
+          return Number.isInteger(val) ? String(val) : String(Number(val.toFixed(6)));
+        }
+        return String(val);
+      }
+
+      function showToast(message, tone = 'info') {
+        const container = byId('toast-container');
+        if (!container) return;
+        const div = document.createElement('div');
+        div.className = `toast ${tone === 'success' ? 'toast-success' : tone === 'error' ? 'toast-error' : ''}`;
+        div.textContent = message;
+        container.appendChild(div);
+        setTimeout(() => {
+          if (div.parentNode) div.parentNode.removeChild(div);
+        }, 3200);
+      }
+
+      // =========================================================================
+      // Resilient File Reading & Magic-Byte Detection
+      // =========================================================================
+      function readFileAsArrayBuffer(file) {
+        if (file && typeof file.arrayBuffer === 'function') {
+          return file.arrayBuffer().catch(() => readFileViaFileReader(file));
+        }
+        return readFileViaFileReader(file);
+      }
+
+      function readFileViaFileReader(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(reader.error || new Error('FileReader failed'));
+          reader.readAsArrayBuffer(file);
+        });
+      }
+
+      function isZipBuffer(buffer) {
+        if (!buffer || buffer.byteLength < 4) return false;
+        const u8 = new Uint8Array(buffer, 0, 4);
+        return u8[0] === 0x50 && u8[1] === 0x4B && (
+          (u8[2] === 0x03 && u8[3] === 0x04) ||
+          (u8[2] === 0x05 && u8[3] === 0x06) ||
+          (u8[2] === 0x07 && u8[3] === 0x08)
+        );
+      }
+
+      function detectFormatFromMagicBytes(buffer) {
+        if (!buffer || buffer.byteLength < 12) return null;
+        const u8 = new Uint8Array(buffer, 0, Math.min(16, buffer.byteLength));
+        // JPEG
+        if (u8[0] === 0xFF && u8[1] === 0xD8 && u8[2] === 0xFF) {
+          return { mime: 'image/jpeg', label: 'JPEG' };
+        }
+        // PNG
+        if (u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4E && u8[3] === 0x47) {
+          return { mime: 'image/png', label: 'PNG' };
+        }
+        // TIFF (II* or MM*)
+        if ((u8[0] === 0x49 && u8[1] === 0x49 && u8[2] === 0x2A && u8[3] === 0x00) ||
+            (u8[0] === 0x4D && u8[1] === 0x4D && u8[2] === 0x00 && u8[3] === 0x2A)) {
+          return { mime: 'image/tiff', label: 'TIFF' };
+        }
+        // WebP (RIFF....WEBP)
+        if (u8[0] === 0x52 && u8[1] === 0x49 && u8[2] === 0x46 && u8[3] === 0x46 &&
+            u8[8] === 0x57 && u8[9] === 0x45 && u8[10] === 0x42 && u8[11] === 0x50) {
+          return { mime: 'image/webp', label: 'WebP' };
+        }
+        // ISO BMFF (HEIC / HEIF / AVIF): ....ftyp
+        if (u8[4] === 0x66 && u8[5] === 0x74 && u8[6] === 0x79 && u8[7] === 0x70) {
+          const brand = String.fromCharCode(u8[8], u8[9], u8[10], u8[11]).toLowerCase();
+          if (brand.startsWith('avif') || brand === 'avis') return { mime: 'image/avif', label: 'AVIF' };
+          if (['heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1', 'heif'].includes(brand)) {
+            return { mime: 'image/heic', label: 'HEIC/HEIF' };
+          }
+        }
+        return null;
+      }
+
+      // =========================================================================
+      // Dynamic CDN Script/Style Loaders with Timeout & Fallback
+      // =========================================================================
+      function loadScriptWithTimeout(url, timeoutMs = 5000) {
+        return new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          let done = false;
+          const timer = setTimeout(() => {
+            if (!done) {
+              done = true;
+              s.remove();
+              reject(new Error(`Timeout loading ${url}`));
+            }
+          }, timeoutMs);
+          s.src = url;
+          s.async = true;
+          s.onload = () => {
+            if (!done) {
+              done = true;
+              clearTimeout(timer);
+              resolve();
+            }
+          };
+          s.onerror = () => {
+            if (!done) {
+              done = true;
+              clearTimeout(timer);
+              s.remove();
+              reject(new Error(`Failed loading ${url}`));
+            }
+          };
+          document.head.appendChild(s);
+        });
+      }
+
+      function loadStylesheetWithTimeout(url, timeoutMs = 6000) {
+        return new Promise((resolve, reject) => {
+          const link = document.createElement('link');
+          let done = false;
+          const timer = setTimeout(() => {
+            if (!done) {
+              done = true;
+              reject(new Error(`CSS timeout ${url}`));
+            }
+          }, timeoutMs);
+          link.rel = 'stylesheet';
+          link.href = url;
+          link.onload = () => {
+            if (!done) { done = true; clearTimeout(timer); resolve(); }
+          };
+          link.onerror = () => {
+            if (!done) { done = true; clearTimeout(timer); reject(new Error(`CSS failed ${url}`)); }
+          };
+          document.head.appendChild(link);
+        });
+      }
+
+      let exifrPromise = null;
+      function ensureExifrLoaded() {
+        if (window.exifr) return Promise.resolve(window.exifr);
+        if (exifrPromise) return exifrPromise;
+        exifrPromise = (async () => {
+          const urls = [
+            'https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js',
+            'https://unpkg.com/exifr@7.1.3/dist/full.umd.js'
+          ];
+          for (const url of urls) {
+            try {
+              await loadScriptWithTimeout(url, 5000);
+              if (window.exifr) {
+                diagLog(`Loaded exifr from ${url}`, 'ok');
+                return window.exifr;
+              }
+            } catch (err) {
+              diagLog(`exifr CDN fallback: ${err.message}`, 'warn');
+            }
+          }
+          diagLog('exifr unavailable offline — using built-in binary EXIF/GPS parser.', 'warn');
+          return null;
+        })();
+        return exifrPromise;
+      }
+
+      let fflatePromise = null;
+      function ensureFflateLoaded() {
+        if (window.fflate) return Promise.resolve(window.fflate);
+        if (fflatePromise) return fflatePromise;
+        fflatePromise = (async () => {
+          const urls = [
+            'https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js',
+            'https://unpkg.com/fflate@0.8.2/umd/index.js'
+          ];
+          for (const url of urls) {
+            try {
+              await loadScriptWithTimeout(url, 5000);
+              if (window.fflate) {
+                diagLog(`Loaded fflate from ${url}`, 'ok');
+                return window.fflate;
+              }
+            } catch (err) {
+              diagLog(`fflate CDN fallback: ${err.message}`, 'warn');
+            }
+          }
+          return null;
+        })();
+        return fflatePromise;
+      }
+
+      let leafletPromise = null;
+      function ensureLeafletLoaded() {
+        if (window.L) return Promise.resolve(window.L);
+        if (leafletPromise) return leafletPromise;
+        leafletPromise = (async () => {
+          const pairs = [
+            {
+              css: 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css',
+              js: 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js'
+            },
+            {
+              css: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
+              js: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+            }
+          ];
+          for (const pair of pairs) {
+            try {
+              await loadStylesheetWithTimeout(pair.css, 6000);
+              await loadScriptWithTimeout(pair.js, 6000);
+              if (window.L) {
+                diagLog(`Loaded Leaflet 1.9.4 from ${pair.js}`, 'ok');
+                return window.L;
+              }
+            } catch (err) {
+              diagLog(`Leaflet CDN fallback: ${err.message}`, 'warn');
+            }
+          }
+          return null;
+        })();
+        return leafletPromise;
+      }
+
+      // =========================================================================
+      // Deadlock-Free Pure-JS ZIP64 / Central Directory / LFH Extractor
+      // =========================================================================
+      async function inflateRawBytes(compressedBytes) {
+        if (typeof DecompressionStream === 'function') {
+          try {
+            const ds = new DecompressionStream('deflate-raw');
+            const outBuf = await new Response(new Blob([compressedBytes]).stream().pipeThrough(ds)).arrayBuffer();
+            return new Uint8Array(outBuf);
+          } catch (err) {
+            diagLog(`Native DecompressionStream failed (${err.message}); trying fflate…`, 'warn');
+          }
+        }
+        const fflate = await ensureFflateLoaded();
+        if (fflate && typeof fflate.inflateSync === 'function') {
+          return fflate.inflateSync(compressedBytes);
+        }
+        throw new Error('Deflate decompression unavailable (no DecompressionStream or fflate).');
+      }
+
+      function readU64LE(view, offset) {
+        const lo = view.getUint32(offset, true);
+        const hi = view.getUint32(offset + 4, true);
+        return hi * 4294967296 + lo;
+      }
+
+      function decodeZipName(u8, offset, len, utf8Flag) {
+        const slice = u8.subarray(offset, offset + len);
+        try {
+          return new TextDecoder(utf8Flag ? 'utf-8' : 'latin1').decode(slice);
+        } catch {
+          return Array.from(slice).map(b => String.fromCharCode(b)).join('');
+        }
+      }
+
+      async function extractImagesFromZip(buffer) {
+        const view = new DataView(buffer);
+        const u8 = new Uint8Array(buffer);
+        const len = buffer.byteLength;
+        const entries = [];
+        let encryptedCount = 0;
+
+        // 1. Locate End of Central Directory (EOCD: 0x06054b50)
+        const minEocd = Math.max(0, len - 65557);
+        let eocdOffset = -1;
+        for (let i = len - 22; i >= minEocd; i--) {
+          if (view.getUint32(i, true) === 0x06054b50) {
+            eocdOffset = i;
+            break;
+          }
+        }
+
+        if (eocdOffset >= 0) {
+          let cdCount = view.getUint16(eocdOffset + 10, true);
+          let cdSize = view.getUint32(eocdOffset + 12, true);
+          let cdOffset = view.getUint32(eocdOffset + 16, true);
+
+          // Check ZIP64 EOCD Locator (0x07064b50) 20 bytes before EOCD
+          if ((cdCount === 0xFFFF || cdOffset === 0xFFFFFFFF || cdSize === 0xFFFFFFFF) && eocdOffset >= 20) {
+            if (view.getUint32(eocdOffset - 20, true) === 0x07064b50) {
+              const z64Off = readU64LE(view, eocdOffset - 12);
+              if (z64Off >= 0 && z64Off + 56 <= len && view.getUint32(z64Off, true) === 0x06064b50) {
+                cdCount = readU64LE(view, z64Off + 32);
+                cdSize = readU64LE(view, z64Off + 40);
+                cdOffset = readU64LE(view, z64Off + 48);
+              }
+            }
+          }
+
+          let ptr = cdOffset;
+          const cdEnd = Math.min(len, cdOffset + cdSize);
+          while (ptr + 46 <= cdEnd && view.getUint32(ptr, true) === 0x02014b50) {
+            const flags = view.getUint16(ptr + 8, true);
+            const method = view.getUint16(ptr + 10, true);
+            let compSize = view.getUint32(ptr + 20, true);
+            let uncompSize = view.getUint32(ptr + 24, true);
+            const nameLen = view.getUint16(ptr + 28, true);
+            const extraLen = view.getUint16(ptr + 30, true);
+            const commentLen = view.getUint16(ptr + 32, true);
+            let lfhOffset = view.getUint32(ptr + 42, true);
+
+            const fullPath = decodeZipName(u8, ptr + 46, nameLen, (flags & 0x0800) !== 0);
+
+            // Parse ZIP64 Extra Field (Header ID 0x0001) if needed
+            if (compSize === 0xFFFFFFFF || uncompSize === 0xFFFFFFFF || lfhOffset === 0xFFFFFFFF) {
+              let exPtr = ptr + 46 + nameLen;
+              const exEnd = Math.min(len, exPtr + extraLen);
+              while (exPtr + 4 <= exEnd) {
+                const exId = view.getUint16(exPtr, true);
+                const exSize = view.getUint16(exPtr + 2, true);
+                if (exId === 0x0001) {
+                  let fPtr = exPtr + 4;
+                  if (uncompSize === 0xFFFFFFFF && fPtr + 8 <= exEnd) { uncompSize = readU64LE(view, fPtr); fPtr += 8; }
+                  if (compSize === 0xFFFFFFFF && fPtr + 8 <= exEnd) { compSize = readU64LE(view, fPtr); fPtr += 8; }
+                  if (lfhOffset === 0xFFFFFFFF && fPtr + 8 <= exEnd) { lfhOffset = readU64LE(view, fPtr); fPtr += 8; }
+                  break;
+                }
+                exPtr += 4 + exSize;
+              }
+            }
+
+            entries.push({ fullPath, flags, method, compSize, uncompSize, lfhOffset });
+            ptr += 46 + nameLen + extraLen + commentLen;
+          }
+        }
+
+        // Fallback sequential LFH scan if Central Directory was missing/corrupt
+        if (entries.length === 0) {
+          let ptr = 0;
+          while (ptr + 30 <= len && view.getUint32(ptr, true) === 0x04034b50) {
+            const flags = view.getUint16(ptr + 6, true);
+            const method = view.getUint16(ptr + 8, true);
+            const compSize = view.getUint32(ptr + 18, true);
+            const uncompSize = view.getUint32(ptr + 22, true);
+            const nameLen = view.getUint16(ptr + 26, true);
+            const extraLen = view.getUint16(ptr + 28, true);
+            const fullPath = decodeZipName(u8, ptr + 30, nameLen, (flags & 0x0800) !== 0);
+            if (compSize === 0 && (flags & 0x08)) break;
+            entries.push({ fullPath, flags, method, compSize, uncompSize, lfhOffset: ptr });
+            ptr += 30 + nameLen + extraLen + compSize;
+          }
+        }
+
+        const images = [];
+        for (const entry of entries) {
+          const fullPath = entry.fullPath || '';
+          const baseName = fullPath.split('/').pop() || fullPath;
+          if (!baseName || fullPath.endsWith('/') || fullPath.startsWith('__MACOSX/') || baseName.startsWith('._')) {
+            continue;
+          }
+          if ((entry.flags & 0x01) !== 0) {
+            encryptedCount++;
+            continue;
+          }
+          if (entry.lfhOffset + 30 > len || view.getUint32(entry.lfhOffset, true) !== 0x04034b50) {
+            continue;
+          }
+          const lfhNameLen = view.getUint16(entry.lfhOffset + 26, true);
+          const lfhExtraLen = view.getUint16(entry.lfhOffset + 28, true);
+          const dataStart = entry.lfhOffset + 30 + lfhNameLen + lfhExtraLen;
+          const dataEnd = dataStart + entry.compSize;
+          if (dataEnd > len || dataStart < 0) continue;
+
+          const compSlice = u8.subarray(dataStart, dataEnd);
+          let outBytes = null;
+          if (entry.method === 0) {
+            outBytes = compSlice.slice();
+          } else if (entry.method === 8) {
+            try {
+              outBytes = await inflateRawBytes(compSlice);
+            } catch (err) {
+              diagLog(`ZIP deflate error on "${baseName}": ${err.message}`, 'warn');
+              continue;
+            }
+          } else {
+            diagLog(`Unsupported ZIP compression method ${entry.method} on "${baseName}"`, 'warn');
+            continue;
+          }
+
+          const outBuf = outBytes.buffer.slice(outBytes.byteOffset, outBytes.byteOffset + outBytes.byteLength);
+          const magic = detectFormatFromMagicBytes(outBuf);
+          if (magic) {
+            images.push({ name: baseName, fullPath, buffer: outBuf, magic });
+          }
+        }
+
+        return { images, totalEntries: entries.length, encryptedCount };
+      }
+
+      // =========================================================================
+      // EXIF UserComment Decoder & Open Camera Yaw / Pitch / Roll Extractor
+      // =========================================================================
+      function decodeUserComment(val) {
+        if (val === null || val === undefined) return '';
+        if (typeof val === 'string') {
+          return val.replace(/^(?:ASCII|UNICODE|JIS)\0*/i, '').replace(/\0+/g, '').trim();
+        }
+        let bytes = null;
+        if (val instanceof Uint8Array) {
+          bytes = val;
+        } else if (ArrayBuffer.isView(val)) {
+          bytes = new Uint8Array(val.buffer, val.byteOffset, val.byteLength);
+        } else if (Array.isArray(val) && val.length > 0 && typeof val[0] === 'number') {
+          bytes = new Uint8Array(val);
+        }
+        if (!bytes || bytes.length === 0) return '';
+
+        // EXIF 2.3 8-byte character code header
+        let prefix = '';
+        if (bytes.length >= 8) {
+          prefix = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7]);
+        }
+
+        let payload = bytes;
+        let encoding = 'utf-8';
+        if (prefix.startsWith('ASCII')) {
+          payload = bytes.subarray(8);
+          encoding = 'utf-8';
+        } else if (prefix.startsWith('UNICODE')) {
+          payload = bytes.subarray(8);
+          // Auto-detect UTF-16LE vs UTF-16BE by counting null bytes at even vs odd indices
+          let evenNulls = 0;
+          let oddNulls = 0;
+          const sample = Math.min(payload.length, 64);
+          for (let i = 0; i < sample; i++) {
+            if (payload[i] === 0) {
+              if (i % 2 === 0) evenNulls++;
+              else oddNulls++;
+            }
+          }
+          encoding = evenNulls > oddNulls ? 'utf-16be' : 'utf-16le';
+        } else if (prefix.startsWith('JIS')) {
+          payload = bytes.subarray(8);
+          encoding = 'utf-8';
+        } else if (bytes.length >= 8 && bytes.slice(0, 8).every(b => b === 0)) {
+          payload = bytes.subarray(8);
+        }
+
+        try {
+          const decoded = new TextDecoder(encoding, { fatal: false }).decode(payload);
+          return decoded.replace(/\0+/g, '').trim();
+        } catch {
+          let str = '';
+          for (let i = 0; i < payload.length; i++) {
+            if (payload[i] >= 32 && payload[i] <= 126) str += String.fromCharCode(payload[i]);
+          }
+          return str.trim();
+        }
+      }
+
+      function parseYawPitchRollFromText(text) {
+        if (!text) return null;
+        const yawM = text.match(/Yaw\s*[:=]\s*([-+]?\d+(?:\.\d+)?)/i);
+        const pitchM = text.match(/Pitch\s*[:=]\s*([-+]?\d+(?:\.\d+)?)/i);
+        const rollM = text.match(/Roll\s*[:=]\s*([-+]?\d+(?:\.\d+)?)/i);
+        if (!yawM && !pitchM && !rollM) return null;
+
+        const yaw = yawM ? parseFloat(yawM[1]) : null;
+        const pitch = pitchM ? parseFloat(pitchM[1]) : null;
+        const roll = rollM ? parseFloat(rollM[1]) : null;
+        const yawNormalized = isValidNumber(yaw) ? (((yaw % 360) + 360) % 360) : null;
+        return { yaw, yawNormalized, pitch, roll };
+      }
+
+      function scanBufferForOpenCameraYpr(buffer) {
+        if (!buffer || buffer.byteLength === 0) return null;
+        const limit = Math.min(buffer.byteLength, 131072); // 128 KB scan
+        const u8 = new Uint8Array(buffer, 0, limit);
+
+        // Pass 1: ASCII scan
+        let ascii = '';
+        for (let i = 0; i < u8.length; i++) {
+          const b = u8[i];
+          ascii += (b >= 32 && b <= 126) ? String.fromCharCode(b) : ' ';
+        }
+        const m1 = ascii.match(/Yaw\s*[:=]\s*[-+]?\d+(?:\.\d+)?[^;\r\n]{0,80}/i);
+        if (m1) {
+          const parsed = parseYawPitchRollFromText(m1[0]);
+          if (parsed) return Object.assign(parsed, { userComment: m1[0].trim(), source: 'Buffer Scan (ASCII)' });
+        }
+
+        // Pass 2: UTF-16LE/BE stripped null scan
+        let stripped = '';
+        for (let i = 0; i < u8.length; i++) {
+          const b = u8[i];
+          if (b === 0) continue;
+          stripped += (b >= 32 && b <= 126) ? String.fromCharCode(b) : ' ';
+        }
+        const m2 = stripped.match(/Yaw\s*[:=]\s*[-+]?\d+(?:\.\d+)?[^;\r\n]{0,80}/i);
+        if (m2) {
+          const parsed = parseYawPitchRollFromText(m2[0]);
+          if (parsed) return Object.assign(parsed, { userComment: m2[0].trim(), source: 'Buffer Scan (UTF-16)' });
+        }
+
+        return null;
+      }
+
+      function extractOrientationInfo(segments, merged, buffer) {
+        const candidates = [];
+        if (segments && segments.exif && segments.exif.UserComment !== undefined) {
+          candidates.push({ text: decodeUserComment(segments.exif.UserComment), source: 'EXIF UserComment (0x9286)' });
+        }
+        if (segments && segments.ifd0 && segments.ifd0.UserComment !== undefined) {
+          candidates.push({ text: decodeUserComment(segments.ifd0.UserComment), source: 'IFD0 UserComment' });
+        }
+        if (segments && segments.jpeg && segments.jpeg.Comment) {
+          candidates.push({ text: String(segments.jpeg.Comment), source: 'JPEG COM (0xFFFE)' });
+        }
+        if (merged && merged.ImageDescription) {
+          candidates.push({ text: String(merged.ImageDescription), source: 'ImageDescription' });
+        }
+
+        for (const c of candidates) {
+          const parsed = parseYawPitchRollFromText(c.text);
+          if (parsed) {
+            return Object.assign(parsed, { userComment: c.text, source: c.source });
+          }
+        }
+
+        return scanBufferForOpenCameraYpr(buffer);
+      }
+
+      // =========================================================================
+      // Always-On Pure-JS Binary JPEG/TIFF EXIF, GPS & UserComment Parser
+      // =========================================================================
+      function parseExifBinary(buffer) {
+        if (!buffer || buffer.byteLength < 12) return null;
+        const view = new DataView(buffer);
+        const u8 = new Uint8Array(buffer);
+        const len = buffer.byteLength;
+        const out = { ifd0: {}, exif: {}, gps: {}, jpeg: {} };
+        let tiffStart = -1;
+
+        // Check direct TIFF header
+        if ((u8[0] === 0x49 && u8[1] === 0x49 && u8[2] === 0x2A && u8[3] === 0x00) ||
+            (u8[0] === 0x4D && u8[1] === 0x4D && u8[2] === 0x00 && u8[3] === 0x2A)) {
+          tiffStart = 0;
+        } else if (u8[0] === 0xFF && u8[1] === 0xD8) {
+          // Walk JPEG markers for APP1 (Exif\0\0) and COM (0xFFFE)
+          let ptr = 2;
+          while (ptr + 4 <= len) {
+            if (u8[ptr] !== 0xFF) break;
+            while (ptr < len && u8[ptr] === 0xFF) ptr++;
+            if (ptr >= len) break;
+            const marker = u8[ptr++];
+            if (marker === 0xD9 || marker === 0xDA) break; // EOI or SOS
+            if (marker === 0x01 || (marker >= 0xD0 && marker <= 0xD8)) continue;
+            if (ptr + 2 > len) break;
+            const segLen = view.getUint16(ptr, false);
+            if (segLen < 2 || ptr + segLen > len) break;
+
+            if (marker === 0xE1 && segLen >= 8 && tiffStart < 0) {
+              if (u8[ptr + 2] === 0x45 && u8[ptr + 3] === 0x78 && u8[ptr + 4] === 0x69 &&
+                  u8[ptr + 5] === 0x66 && u8[ptr + 6] === 0x00 && u8[ptr + 7] === 0x00) {
+                tiffStart = ptr + 8;
+              }
+            } else if (marker === 0xFE && segLen > 2) {
+              const comBytes = u8.subarray(ptr + 2, ptr + segLen);
+              const comText = new TextDecoder('utf-8', { fatal: false }).decode(comBytes).replace(/\0+/g, '').trim();
+              if (comText) out.jpeg.Comment = comText;
+            }
+            ptr += segLen;
+          }
+        }
+
+        if (tiffStart < 0 || tiffStart + 8 > len) {
+          return Object.keys(out.jpeg).length > 0 ? out : null;
+        }
+
+        const littleEndian = u8[tiffStart] === 0x49 && u8[tiffStart + 1] === 0x49;
+        const firstIfdRel = view.getUint32(tiffStart + 4, littleEndian);
+        const typeSizes = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 };
+
+        function readTagValue(type, count, valueOffsetField) {
+          const unitSize = typeSizes[type] || 1;
+          const totalBytes = unitSize * count;
+          const dataOff = totalBytes <= 4
+            ? valueOffsetField
+            : tiffStart + view.getUint32(valueOffsetField, littleEndian);
+
+          if (dataOff < 0 || dataOff + totalBytes > len) return null;
+
+          if (type === 2) {
+            const slice = u8.subarray(dataOff, dataOff + count);
+            return new TextDecoder('utf-8', { fatal: false }).decode(slice).replace(/\0+$/, '').trim();
+          }
+          if (type === 7) {
+            // UNDEFINED — return full Uint8Array without null truncation (crucial for 0x9286 UserComment)
+            return u8.slice(dataOff, dataOff + count);
+          }
+          if (type === 1) {
+            return count === 1 ? u8[dataOff] : Array.from(u8.subarray(dataOff, dataOff + count));
+          }
+          if (type === 3) {
+            if (count === 1) return view.getUint16(dataOff, littleEndian);
+            const arr = [];
+            for (let i = 0; i < count; i++) arr.push(view.getUint16(dataOff + i * 2, littleEndian));
+            return arr;
+          }
+          if (type === 4) {
+            if (count === 1) return view.getUint32(dataOff, littleEndian);
+            const arr = [];
+            for (let i = 0; i < count; i++) arr.push(view.getUint32(dataOff + i * 4, littleEndian));
+            return arr;
+          }
+          if (type === 5) {
+            const readRat = (o) => {
+              const num = view.getUint32(o, littleEndian);
+              const den = view.getUint32(o + 4, littleEndian);
+              return den === 0 ? 0 : num / den;
+            };
+            if (count === 1) return readRat(dataOff);
+            const arr = [];
+            for (let i = 0; i < count; i++) arr.push(readRat(dataOff + i * 8));
+            return arr;
+          }
+          if (type === 9) {
+            if (count === 1) return view.getInt32(dataOff, littleEndian);
+            const arr = [];
+            for (let i = 0; i < count; i++) arr.push(view.getInt32(dataOff + i * 4, littleEndian));
+            return arr;
+          }
+          if (type === 10) {
+            const readSRat = (o) => {
+              const num = view.getInt32(o, littleEndian);
+              const den = view.getInt32(o + 4, littleEndian);
+              return den === 0 ? 0 : num / den;
+            };
+            if (count === 1) return readSRat(dataOff);
+            const arr = [];
+            for (let i = 0; i < count; i++) arr.push(readSRat(dataOff + i * 8));
+            return arr;
+          }
+          return null;
+        }
+
+        function parseIfd(ifdAbsOffset, tagMap, targetObj) {
+          if (ifdAbsOffset < tiffStart || ifdAbsOffset + 2 > len) return {};
+          const numEntries = view.getUint16(ifdAbsOffset, littleEndian);
+          const pointers = {};
+          for (let i = 0; i < numEntries; i++) {
+            const entryOff = ifdAbsOffset + 2 + i * 12;
+            if (entryOff + 12 > len) break;
+            const tag = view.getUint16(entryOff, littleEndian);
+            const type = view.getUint16(entryOff + 2, littleEndian);
+            const count = view.getUint32(entryOff + 4, littleEndian);
+            const valField = entryOff + 8;
+
+            if (tag === 0x8769) {
+              pointers.exif = tiffStart + view.getUint32(valField, littleEndian);
+              continue;
+            }
+            if (tag === 0x8825) {
+              pointers.gps = tiffStart + view.getUint32(valField, littleEndian);
+              continue;
+            }
+            const tagName = tagMap[tag];
+            if (!tagName) continue;
+
+            const val = readTagValue(type, count, valField);
+            if (val === null) continue;
+
+            if (tag === 0x9286) {
+              // Full raw UserComment decoding
+              const decoded = decodeUserComment(val);
+              if (decoded) targetObj[tagName] = decoded;
+            } else {
+              targetObj[tagName] = val;
+            }
+          }
+          return pointers;
+        }
+
+        const IFD0_TAGS = {
+          0x010E: 'ImageDescription',
+          0x010F: 'Make',
+          0x0110: 'Model',
+          0x0112: 'Orientation',
+          0x0131: 'Software',
+          0x0132: 'ModifyDate',
+          0x9286: 'UserComment',
+        };
+
+        const EXIF_TAGS = {
+          0x829A: 'ExposureTime',
+          0x829D: 'FNumber',
+          0x8827: 'ISO',
+          0x9003: 'DateTimeOriginal',
+          0x9004: 'CreateDate',
+          0x920A: 'FocalLength',
+          0x9286: 'UserComment',
+          0xA002: 'ExifImageWidth',
+          0xA003: 'ExifImageHeight',
+          0xA405: 'FocalLengthIn35mmFormat',
+          0xA434: 'LensModel',
+        };
+
+        const GPS_TAGS = {
+          0x0001: 'GPSLatitudeRef',
+          0x0002: 'GPSLatitude',
+          0x0003: 'GPSLongitudeRef',
+          0x0004: 'GPSLongitude',
+          0x0005: 'GPSAltitudeRef',
+          0x0006: 'GPSAltitude',
+          0x0007: 'GPSTimeStamp',
+          0x000C: 'GPSSpeedRef',
+          0x000D: 'GPSSpeed',
+          0x000E: 'GPSTrackRef',
+          0x000F: 'GPSTrack',
+          0x0010: 'GPSImgDirectionRef',
+          0x0011: 'GPSImgDirection',
+          0x0017: 'GPSDestBearingRef',
+          0x0018: 'GPSDestBearing',
+          0x001D: 'GPSDateStamp',
+          0x001F: 'GPSHPositioningError',
+        };
+
+        const ptrs = parseIfd(tiffStart + firstIfdRel, IFD0_TAGS, out.ifd0);
+        if (ptrs.exif) parseIfd(ptrs.exif, EXIF_TAGS, out.exif);
+        if (ptrs.gps) parseIfd(ptrs.gps, GPS_TAGS, out.gps);
+
+        return out;
+      }
+
+      // =========================================================================
+      // Comprehensive 4-State GPS Resolver
+      // =========================================================================
+      function parseCoordValue(raw, ref) {
+        if (raw === null || raw === undefined) return null;
+        let dec = null;
+        if (isValidNumber(raw)) {
+          dec = raw;
+        } else if (Array.isArray(raw) && raw.length >= 2) {
+          const d = Number(raw[0]);
+          const m = Number(raw[1]);
+          const s = raw.length >= 3 ? Number(raw[2]) : 0;
+          if (Number.isFinite(d) && Number.isFinite(m) && Number.isFinite(s)) {
+            dec = Math.abs(d) + m / 60 + s / 3600;
+            if (d < 0) dec = -dec;
+          }
+        } else if (typeof raw === 'string') {
+          const trimmed = raw.trim();
+          const num = Number(trimmed);
+          if (trimmed && Number.isFinite(num)) {
+            dec = num;
+          } else {
+            // XMP DMS string like "52,4.123N"
+            const m = trimmed.match(/([-+]?\d+(?:\.\d+)?)\s*[,°\s]\s*(\d+(?:\.\d+)?)(?:\s*[,′'\s]\s*(\d+(?:\.\d+)?))?\s*([NSEW])?/i);
+            if (m) {
+              dec = Math.abs(parseFloat(m[1])) + parseFloat(m[2]) / 60 + (m[3] ? parseFloat(m[3]) / 3600 : 0);
+              if (parseFloat(m[1]) < 0 || (m[4] && /[SW]/i.test(m[4]))) dec = -Math.abs(dec);
+            }
+          }
+        }
+        if (!isValidNumber(dec)) return null;
+        const r = String(ref || '').trim().toUpperCase();
+        if ((r === 'S' || r === 'W') && dec > 0) dec = -dec;
+        return dec;
+      }
+
+      function extractGpsInfo(gpsDirect, segments, fileName, hasCameraExif) {
+        const gpsSeg = (segments && segments.gps) || {};
+        const exifSeg = (segments && segments.exif) || {};
+        const ifd0Seg = (segments && segments.ifd0) || {};
+        const xmpSeg = (segments && segments.xmp) || {};
+
+        let lat = (gpsDirect && isValidNumber(gpsDirect.latitude)) ? gpsDirect.latitude : null;
+        let lon = (gpsDirect && isValidNumber(gpsDirect.longitude)) ? gpsDirect.longitude : null;
+
+        if (lat === null && isValidNumber(gpsSeg.latitude)) lat = gpsSeg.latitude;
+        if (lon === null && isValidNumber(gpsSeg.longitude)) lon = gpsSeg.longitude;
+
+        const rawLat = gpsSeg.GPSLatitude ?? exifSeg.GPSLatitude ?? ifd0Seg.GPSLatitude ?? xmpSeg.GPSLatitude;
+        const rawLon = gpsSeg.GPSLongitude ?? exifSeg.GPSLongitude ?? ifd0Seg.GPSLongitude ?? xmpSeg.GPSLongitude;
+        const latRef = gpsSeg.GPSLatitudeRef ?? exifSeg.GPSLatitudeRef ?? xmpSeg.GPSLatitudeRef;
+        const lonRef = gpsSeg.GPSLongitudeRef ?? exifSeg.GPSLongitudeRef ?? xmpSeg.GPSLongitudeRef;
+
+        if (lat === null) lat = parseCoordValue(rawLat, latRef);
+        if (lon === null) lon = parseCoordValue(rawLon, lonRef);
+
+        const hasAnyGpsTag = Object.keys(gpsSeg).length > 0 || rawLat !== undefined || rawLon !== undefined;
+
+        // Detect Null Island (0, 0) / zeroed-out GPS tags
+        const isZeroed = (
+          (lat === 0 && lon === 0) ||
+          (hasAnyGpsTag && (lat === null || lon === null || (Math.abs(lat) < 1e-7 && Math.abs(lon) < 1e-7)))
+        );
+
+        if (isValidNumber(lat) && isValidNumber(lon) && !(Math.abs(lat) < 1e-7 && Math.abs(lon) < 1e-7) &&
+            Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+          // Altitude
+          let altitude = isValidNumber(gpsSeg.GPSAltitude) ? gpsSeg.GPSAltitude : null;
+          if (altitude !== null && (gpsSeg.GPSAltitudeRef === 1 || gpsSeg.GPSAltitudeRef === '1')) {
+            altitude = -Math.abs(altitude);
+          }
+
+          // Bearing (GPSImgDirection -> GPSDestBearing -> GPSTrack)
+          let bearing = null;
+          let bearingRef = '';
+          let bearingSource = null;
+          if (isValidNumber(gpsSeg.GPSImgDirection)) {
+            bearing = ((gpsSeg.GPSImgDirection % 360) + 360) % 360;
+            bearingRef = gpsSeg.GPSImgDirectionRef === 'M' ? 'Mag' : gpsSeg.GPSImgDirectionRef === 'T' ? 'True' : '';
+            bearingSource = 'GPSImgDirection';
+          } else if (isValidNumber(gpsSeg.GPSDestBearing)) {
+            bearing = ((gpsSeg.GPSDestBearing % 360) + 360) % 360;
+            bearingRef = gpsSeg.GPSDestBearingRef === 'M' ? 'Mag' : gpsSeg.GPSDestBearingRef === 'T' ? 'True' : '';
+            bearingSource = 'GPSDestBearing';
+          } else if (isValidNumber(gpsSeg.GPSTrack)) {
+            bearing = ((gpsSeg.GPSTrack % 360) + 360) % 360;
+            bearingRef = gpsSeg.GPSTrackRef === 'M' ? 'Mag' : gpsSeg.GPSTrackRef === 'T' ? 'True' : '';
+            bearingSource = 'GPSTrack';
+          }
+
+          // FocalLengthIn35mmFormat -> estimated horizontal FOV
+          const focal35 = Number(exifSeg.FocalLengthIn35mmFormat || ifd0Seg.FocalLengthIn35mmFormat || 0);
+          let fovDegrees = 60;
+          let fovLabel = 'Est. 60° FOV';
+          if (isValidNumber(focal35) && focal35 >= 8 && focal35 <= 1200) {
+            fovDegrees = 2 * Math.atan(36 / (2 * focal35)) * (180 / Math.PI);
+            fovLabel = `${Math.round(fovDegrees)}° FOV (${Math.round(focal35)}mm eq)`;
+          }
+
+          const accuracyMeters = isValidNumber(gpsSeg.GPSHPositioningError) ? gpsSeg.GPSHPositioningError : null;
+          const speed = isValidNumber(gpsSeg.GPSSpeed)
+            ? `${gpsSeg.GPSSpeed.toFixed(1)} ${gpsSeg.GPSSpeedRef === 'M' ? 'mph' : gpsSeg.GPSSpeedRef === 'N' ? 'kt' : 'km/h'}`
+            : null;
+          const tsParts = [];
+          if (gpsSeg.GPSDateStamp) tsParts.push(String(gpsSeg.GPSDateStamp).replace(/:/g, '-'));
+          if (Array.isArray(gpsSeg.GPSTimeStamp) && gpsSeg.GPSTimeStamp.length === 3) {
+            tsParts.push(gpsSeg.GPSTimeStamp.map(n => String(Math.floor(n)).padStart(2, '0')).join(':') + ' UTC');
+          }
+
+          return {
+            status: 'valid',
+            latitude: lat,
+            longitude: lon,
+            altitude,
+            bearing,
+            bearingRef,
+            bearingSource,
+            direction: bearing !== null ? `${bearing.toFixed(1)}° ${bearingToCardinal16(bearing)}${bearingRef ? ' ' + bearingRef : ''}` : null,
+            fovDegrees,
+            fovLabel,
+            focalLength35mm: focal35 > 0 ? focal35 : null,
+            accuracyMeters,
+            accuracy: accuracyMeters !== null ? `±${accuracyMeters.toFixed(1)}m` : null,
+            speed,
+            timestamp: tsParts.join(' ') || null,
+          };
+        }
+
+        if (isZeroed) {
+          const zeroedTags = [];
+          for (const [k, v] of Object.entries(gpsSeg)) {
+            zeroedTags.push(`${k}: ${formatValue(v)}`);
+          }
+          if (zeroedTags.length === 0) zeroedTags.push('GPSLatitude: 0', 'GPSLongitude: 0');
+          return { status: 'zeroed', zeroedTags: zeroedTags.slice(0, 8), fileName };
+        }
+
+        const isPickerName = /^1000\d{5,}\.(?:jpe?g|png|webp|heic)$/i.test(fileName || '');
+        if (isPickerName || hasCameraExif) {
+          return { status: 'likely_stripped', isPickerName, fileName };
+        }
+
+        return { status: 'none', fileName };
+      }
+
+      // =========================================================================
+      // Geodesic & 3D Pitch/Roll/Yaw FOV Frustum Projection (Local ENU)
+      // =========================================================================
+      function destinationPoint(latDeg, lonDeg, bearingDeg, distanceMeters) {
+        const R = 6371000;
+        const brng = bearingDeg * (Math.PI / 180);
+        const lat1 = latDeg * (Math.PI / 180);
+        const lon1 = lonDeg * (Math.PI / 180);
+        const angDist = distanceMeters / R;
+
+        const sinLat1 = Math.sin(lat1);
+        const cosLat1 = Math.cos(lat1);
+        const sinAd = Math.sin(angDist);
+        const cosAd = Math.cos(angDist);
+
+        const lat2 = Math.asin(sinLat1 * cosAd + cosLat1 * sinAd * Math.cos(brng));
+        const lon2 = lon1 + Math.atan2(
+          Math.sin(brng) * sinAd * cosLat1,
+          cosAd - sinLat1 * Math.sin(lat2)
+        );
+        return [lat2 * (180 / Math.PI), ((lon2 * (180 / Math.PI) + 540) % 360) - 180];
+      }
+
+      function compute3DFovProjection(lat, lon, yawDeg, pitchDeg, rollDeg, slantReach, focal35mm, aspectRatio) {
+        const ar = isValidNumber(aspectRatio) && aspectRatio > 0.25 && aspectRatio < 4 ? aspectRatio : (4 / 3);
+        let hfovRad;
+        let vfovRad;
+        if (isValidNumber(focal35mm) && focal35mm >= 8 && focal35mm <= 1200) {
+          // 35mm full-frame diagonal = 43.2666mm
+          const diag = 43.2666;
+          const sensorH = diag / Math.sqrt(ar * ar + 1);
+          const sensorW = sensorH * ar;
+          hfovRad = 2 * Math.atan(sensorW / (2 * focal35mm));
+          vfovRad = 2 * Math.atan(sensorH / (2 * focal35mm));
+        } else {
+          hfovRad = 60 * (Math.PI / 180);
+          vfovRad = 2 * Math.atan(Math.tan(hfovRad / 2) / ar);
+        }
+
+        const tanH = Math.tan(hfovRad / 2);
+        const tanV = Math.tan(vfovRad / 2);
+
+        const psi = yawDeg * (Math.PI / 180);
+        const theta = pitchDeg * (Math.PI / 180);
+        const phi = rollDeg * (Math.PI / 180);
+
+        // Local ENU (x=East, y=North, z=Up) camera basis
+        const f = [Math.cos(theta) * Math.sin(psi), Math.cos(theta) * Math.cos(psi), Math.sin(theta)];
+        const r0 = [Math.cos(psi), -Math.sin(psi), 0];
+        const u0 = [-Math.sin(theta) * Math.sin(psi), -Math.sin(theta) * Math.cos(psi), Math.cos(theta)];
+
+        const cosPhi = Math.cos(phi);
+        const sinPhi = Math.sin(phi);
+        const r = [
+          r0[0] * cosPhi - u0[0] * sinPhi,
+          r0[1] * cosPhi - u0[1] * sinPhi,
+          r0[2] * cosPhi - u0[2] * sinPhi
+        ];
+        const u = [
+          r0[0] * sinPhi + u0[0] * cosPhi,
+          r0[1] * sinPhi + u0[1] * cosPhi,
+          r0[2] * sinPhi + u0[2] * cosPhi
+        ];
+
+        function rayDir(s, t) {
+          const vx = f[0] + s * tanH * r[0] + t * tanV * u[0];
+          const vy = f[1] + s * tanH * r[1] + t * tanV * u[1];
+          const vz = f[2] + s * tanH * r[2] + t * tanV * u[2];
+          const mag = Math.hypot(vx, vy, vz) || 1;
+          return [vx / mag, vy / mag, vz / mag];
+        }
+
+        function projectRay(v) {
+          const horiz = Math.hypot(v[0], v[1]);
+          const az = ((Math.atan2(v[0], v[1]) * (180 / Math.PI)) + 360) % 360;
+          const el = Math.asin(Math.max(-1, Math.min(1, v[2]))) * (180 / Math.PI);
+          const horizReach = slantReach * horiz;
+          const pt = destinationPoint(lat, lon, az, horizReach);
+          return { pt, az, el, horizReach };
+        }
+
+        // Zenith (0,0,1) and Nadir (0,0,-1) in-FOV test
+        const zenithInFov = f[2] > 0.001 && (Math.abs(r[2]) / f[2] <= tanH) && (Math.abs(u[2]) / f[2] <= tanV);
+        const nadirInFov = f[2] < -0.001 && (Math.abs(-r[2]) / (-f[2]) <= tanH) && (Math.abs(-u[2]) / (-f[2]) <= tanV);
+        const fullCircle = zenithInFov || nadirInFov;
+
+        const stepsPerEdge = 10;
+        const footprintPts = [];
+        const topEdgePts = [];
+        let minDelta = Infinity;
+        let maxDelta = -Infinity;
+        let minElevDeg = Infinity;
+        let maxElevDeg = -Infinity;
+        let maxHorizReach = 0;
+
+        function recordSample(s, t, pushFootprint, pushTop) {
+          const res = projectRay(rayDir(s, t));
+          if (pushFootprint) footprintPts.push(res.pt);
+          if (pushTop) topEdgePts.push(res.pt);
+          let delta = ((res.az - yawDeg + 540) % 360) - 180;
+          if (delta < minDelta) minDelta = delta;
+          if (delta > maxDelta) maxDelta = delta;
+          if (res.el < minElevDeg) minElevDeg = res.el;
+          if (res.el > maxElevDeg) maxElevDeg = res.el;
+          if (res.horizReach > maxHorizReach) maxHorizReach = res.horizReach;
+          return res;
+        }
+
+        // Top edge (t = +1, s: -1 -> +1)
+        for (let i = 0; i <= stepsPerEdge; i++) recordSample(-1 + (2 * i) / stepsPerEdge, 1, true, true);
+        // Right edge (s = +1, t: +1 -> -1)
+        for (let i = 1; i <= stepsPerEdge; i++) recordSample(1, 1 - (2 * i) / stepsPerEdge, true, false);
+        // Bottom edge (t = -1, s: +1 -> -1)
+        for (let i = 1; i <= stepsPerEdge; i++) recordSample(1 - (2 * i) / stepsPerEdge, -1, true, false);
+        // Left edge (s = -1, t: -1 -> +1)
+        for (let i = 1; i < stepsPerEdge; i++) recordSample(-1, -1 + (2 * i) / stepsPerEdge, true, false);
+
+        if (zenithInFov) maxElevDeg = 90;
+        if (nadirInFov) minElevDeg = -90;
+
+        const cornerPts = [
+          projectRay(rayDir(-1, 1)).pt,
+          projectRay(rayDir(1, 1)).pt,
+          projectRay(rayDir(1, -1)).pt,
+          projectRay(rayDir(-1, -1)).pt
+        ];
+
+        const centerRes = projectRay(f);
+        const yawRefPoint = destinationPoint(lat, lon, yawDeg, slantReach);
+        const minAzimuth = ((yawDeg + minDelta) % 360 + 360) % 360;
+        const maxAzimuth = ((yawDeg + maxDelta) % 360 + 360) % 360;
+        const azimuthSpanDeg = fullCircle ? 360 : Math.min(360, Math.max(0, maxDelta - minDelta));
+
+        return {
+          footprintPts,
+          topEdgePts,
+          cornerPts,
+          centerPoint: centerRes.pt,
+          centerHorizReach: centerRes.horizReach,
+          yawRefPoint,
+          maxHorizReach,
+          reach: slantReach,
+          minDelta,
+          maxDelta,
+          minAzimuth,
+          maxAzimuth,
+          azimuthSpanDeg,
+          minElevDeg,
+          maxElevDeg,
+          hfovDeg: hfovRad * (180 / Math.PI),
+          vfovDeg: vfovRad * (180 / Math.PI),
+          zenithInFov,
+          nadirInFov,
+          fullCircle,
+        };
+      }
+
+      // =========================================================================
+      // Application State (Map-Centric Batch Workspace)
+      // =========================================================================
+      const PHOTO_PALETTE = [
+        '#38bdf8', '#f472b6', '#34d399', '#fbbf24', '#a78bfa',
+        '#fb923c', '#2dd4bf', '#f87171', '#818cf8', '#a3e635'
+      ];
+
+      const state = {
+        photos: [],
+        activePhotoId: null,
+        nextPhotoId: 1,
+        appendMode: false,
+        activeTab: 'all',
+        searchQuery: '',
+        pickerPending: false,
+        pickerFocusTimer: null,
+        activeMap: null,
+        mapBaseLayers: null,
+        photoMapLayers: new Map(),
+        mapLayerType: 'street',
+        mapConeReach: 150,
+        mapBearingSource: 'gps', // 'gps' | 'yaw' (falls back smartly if preferred is missing)
+        map3dMode: true,
+        activeFov3d: null,
+      };
+
+      function getActivePhoto() {
+        if (!state.photos.length) return null;
+        return state.photos.find(p => p.id === state.activePhotoId) || state.photos[0];
+      }
+
+      function mapSegmentToCategory(segName, key) {
+        const s = (segName || '').toLowerCase();
+        const k = (key || '').toLowerCase();
+        if (s === 'gps' || k.startsWith('gps') || k === 'latitude' || k === 'longitude') return 'gps';
+        if (s === 'xmp' || s === 'iptc') return 'xmp_iptc';
+        if (s === 'orientation' || k.startsWith('parsed')) return 'orientation';
+        return 'exif';
+      }
+
+      function getEffectiveBearing(gps, orientation) {
+        const hasGps = Boolean(gps && isValidNumber(gps.bearing));
+        const hasYaw = Boolean(orientation && isValidNumber(orientation.yawNormalized));
+        if (state.mapBearingSource === 'yaw') {
+          if (hasYaw) return { bearing: orientation.yawNormalized, bearingRef: 'Yaw', bearingSource: 'Yaw (UserComment)' };
+          if (hasGps) return { bearing: gps.bearing, bearingRef: gps.bearingRef || '', bearingSource: gps.bearingSource || 'GPS' };
+        } else {
+          if (hasGps) return { bearing: gps.bearing, bearingRef: gps.bearingRef || '', bearingSource: gps.bearingSource || 'GPS' };
+          if (hasYaw) return { bearing: orientation.yawNormalized, bearingRef: 'Yaw', bearingSource: 'Yaw (UserComment)' };
+        }
+        return { bearing: null, bearingRef: '', bearingSource: null };
+      }
+
+      // =========================================================================
+      // CRITICAL: Bind #fileInput FIRST before secondary controls
+      // =========================================================================
+      on('fileInput', 'change', async (e) => {
+        state.pickerPending = false;
+        clearTimeout(state.pickerFocusTimer);
+
+        const inputEl = e.target;
+        const files = inputEl && inputEl.files ? Array.from(inputEl.files) : [];
+        diagLog(`File picker returned ${files.length} file(s) (mode=${state.appendMode ? 'append' : 'replace'})`, 'info');
+
+        if (files.length === 0) {
+          showUploadStatus('No file was returned by the picker. Please try again.', 'warn', false);
+          return;
+        }
+
+        try {
+          await handleFiles(files, state.appendMode);
+        } catch (err) {
+          showGlobalError(err && err.message ? err.message : String(err), 'File Processing Error');
+        } finally {
+          // Reset ONLY after bytes have been read
+          if (inputEl) inputEl.value = '';
+          state.appendMode = false;
+        }
+      });
+
+      function showUploadStatus(message, tone = 'info', showSpinner = false) {
+        const banner = byId('uploadStatusBanner');
+        const spinner = byId('uploadStatusSpinner');
+        const text = byId('uploadStatusText');
+        if (!banner || !text) return;
+        banner.classList.remove('hidden', 'tone-warn', 'tone-error');
+        if (tone === 'warn') banner.classList.add('tone-warn');
+        if (tone === 'error') banner.classList.add('tone-error');
+        if (spinner) spinner.classList.toggle('hidden', !showSpinner);
+        text.textContent = message;
+      }
+
+      function hideUploadStatus() {
+        const banner = byId('uploadStatusBanner');
+        if (banner) banner.classList.add('hidden');
+      }
+
+      // =========================================================================
+      // Interactive Batch Leaflet Map Engine
+      // =========================================================================
+      function createCameraPinIcon(L, bearing, color, isActive) {
+        const hasBearing = isValidNumber(bearing);
+        const size = isActive ? 46 : 34;
+        const half = size / 2;
+        const ringR = isActive ? 7 : 5;
+        const glowR = isActive ? 15 : 10;
+        const arrowHtml = hasBearing
+          ? `<g transform="rotate(${bearing.toFixed(1)} ${half} ${half})">
+               <polygon points="${half},${isActive ? 2.5 : 3} ${half + (isActive ? 5.5 : 4)},${isActive ? 13.5 : 11} ${half},${isActive ? 11 : 9} ${half - (isActive ? 5.5 : 4)},${isActive ? 13.5 : 11}" fill="${color}" stroke="#090b10" stroke-width="1.2" stroke-linejoin="round" />
+             </g>`
+          : '';
+        const svg = `
+          <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg" style="overflow:visible;">
+            <circle cx="${half}" cy="${half}" r="${glowR}" fill="${color}" fill-opacity="${isActive ? '0.28' : '0.16'}" />
+            ${arrowHtml}
+            <circle cx="${half}" cy="${half}" r="${ringR}" fill="${color}" stroke="${isActive ? '#ffffff' : '#090b10'}" stroke-width="${isActive ? '2.5' : '1.8'}" />
+            <circle cx="${half}" cy="${half}" r="${isActive ? '2.3' : '1.7'}" fill="#ffffff" />
+          </svg>
+        `;
+        return L.divIcon({
+          className: 'gps-cam-pin-icon',
+          html: svg,
+          iconSize: [size, size],
+          iconAnchor: [half, half],
+        });
+      }
+
+      function updateMapToolbarButtons() {
+        const toolbar = byId('mapToolbar');
+        if (!toolbar) return;
+        toolbar.querySelectorAll('[data-map-layer]').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.mapLayer === state.mapLayerType);
+        });
+        toolbar.querySelectorAll('[data-cone-reach]').forEach(btn => {
+          btn.classList.toggle('active', Number(btn.dataset.coneReach) === state.mapConeReach);
+        });
+        toolbar.querySelectorAll('[data-cone-mode]').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.coneMode === (state.map3dMode ? '3d' : '2d'));
+        });
+        toolbar.querySelectorAll('[data-bearing-source]').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.bearingSource === state.mapBearingSource);
+        });
+      }
+
+      function computeBoundsForLayerGroup(group) {
+        if (!group || !window.L) return null;
+        let bounds = null;
+        group.eachLayer(layer => {
+          if (typeof layer.getBounds === 'function') {
+            const b = layer.getBounds();
+            if (b && b.isValid()) bounds = bounds ? bounds.extend(b) : b;
+          } else if (typeof layer.getLatLng === 'function') {
+            const ll = layer.getLatLng();
+            if (ll) bounds = bounds ? bounds.extend(ll) : window.L.latLngBounds([ll, ll]);
+          }
+        });
+        return bounds;
+      }
+
+      function fitAllPlottedBounds() {
+        if (!state.activeMap || !window.L) return;
+        let combined = null;
+        state.photoMapLayers.forEach(group => {
+          const b = computeBoundsForLayerGroup(group);
+          if (b && b.isValid()) combined = combined ? combined.extend(b) : b;
+        });
+        if (combined && combined.isValid()) {
+          state.activeMap.fitBounds(combined, { padding: [36, 36], maxZoom: 18 });
+        }
+      }
+
+      function focusPhotoOnMap(photoId) {
+        if (!state.activeMap || !window.L) return;
+        const photo = state.photos.find(p => p.id === photoId);
+        if (!photo || !photo.gps || photo.gps.status !== 'valid') return;
+        const group = state.photoMapLayers.get(photoId);
+        const bounds = computeBoundsForLayerGroup(group);
+        if (bounds && bounds.isValid()) {
+          state.activeMap.fitBounds(bounds, { padding: [40, 40], maxZoom: 18, animate: true });
+        } else {
+          state.activeMap.setView([photo.gps.latitude, photo.gps.longitude], 16, { animate: true });
+        }
+      }
+
+      function renderCompassHudAndMapStatus() {
+        const hud = byId('gpsMapHud');
+        const statusBar = byId('gpsMapStatus');
+        const activePhoto = getActivePhoto();
+        const plottedCount = state.photos.filter(p => p.plotted && p.gps && p.gps.status === 'valid').length;
+        const gpsCount = state.photos.filter(p => p.gps && p.gps.status === 'valid').length;
+
+        if (!activePhoto || !activePhoto.gps || activePhoto.gps.status !== 'valid') {
+          if (hud) { hud.classList.add('hidden'); hud.innerHTML = ''; }
+          if (statusBar) {
+            statusBar.innerHTML = `
+              <span class="gps-map-status-pill"><strong>Plotted</strong> ${plottedCount} / ${gpsCount} GPS</span>
+              <span class="gps-map-status-pill"><strong>Active</strong> ${escapeHtml(activePhoto ? activePhoto.name : 'None')} (No GPS)</span>
+            `;
+          }
+          return;
+        }
+
+        const gps = activePhoto.gps;
+        const orientation = activePhoto.orientation;
+        const fov3d = state.activeFov3d;
+        const eff = getEffectiveBearing(gps, orientation);
+
+        const attPills = [];
+        if (orientation && isValidNumber(orientation.pitch)) {
+          attPills.push(`<span class="gps-hud-pill">Pitch ${orientation.pitch > 0 ? '+' : ''}${orientation.pitch.toFixed(1)}°</span>`);
+        }
+        if (orientation && isValidNumber(orientation.roll)) {
+          attPills.push(`<span class="gps-hud-pill">Roll ${orientation.roll > 0 ? '+' : ''}${orientation.roll.toFixed(1)}°</span>`);
+        }
+
+        let fov3dHudHtml = '';
+        let statusExtra = '';
+        if (fov3d) {
+          const azText = fov3d.zenithInFov
+            ? '360° (Zenith)'
+            : fov3d.nadirInFov
+              ? '360° (Nadir)'
+              : `${Math.round(fov3d.minAzimuth)}°–${Math.round(fov3d.maxAzimuth)}° (${Math.round(fov3d.azimuthSpanDeg)}°)`;
+          const elevText = `${fov3d.minElevDeg > 0 ? '+' : ''}${Math.round(fov3d.minElevDeg)}° to ${fov3d.maxElevDeg > 0 ? '+' : ''}${Math.round(fov3d.maxElevDeg)}°`;
+          const reachText = `${formatDistanceLabel(fov3d.centerHorizReach)} horiz / ${formatDistanceLabel(fov3d.reach)} slant`;
+          fov3dHudHtml = `<span class="gps-hud-sub" style="color:#a5f3fc;">Az ${escapeHtml(azText)} · Elev ${escapeHtml(elevText)}</span>`;
+          statusExtra = `
+            <span class="gps-map-status-pill"><strong>Azimuth</strong> ${escapeHtml(azText)}</span>
+            <span class="gps-map-status-pill"><strong>Elev</strong> ${escapeHtml(elevText)}</span>
+            <span class="gps-map-status-pill"><strong>Reach</strong> ${escapeHtml(reachText)}</span>
+            <span class="gps-map-status-pill"><strong>FOV</strong> ${Math.round(fov3d.hfovDeg)}° × ${Math.round(fov3d.vfovDeg)}°</span>
+          `;
+        }
+
+        if (statusBar) {
+          statusBar.innerHTML = `
+            <span class="gps-map-status-pill"><strong>Plotted</strong> ${plottedCount} / ${gpsCount} GPS</span>
+            ${statusExtra || `<span class="gps-map-status-pill"><strong>Active</strong> ${escapeHtml(activePhoto.name)}</span>`}
+          `;
+        }
+
+        if (!hud) return;
+        if (isValidNumber(eff.bearing)) {
+          const cardinal = bearingToCardinal16(eff.bearing);
+          const refPart = eff.bearingRef ? ` ${eff.bearingRef}` : '';
+          hud.className = 'gps-map-hud';
+          hud.innerHTML = `
+            <svg class="gps-hud-dial" viewBox="0 0 36 36" aria-hidden="true">
+              <circle cx="18" cy="18" r="16" fill="rgba(15,19,27,0.92)" stroke="rgba(148,163,184,0.45)" stroke-width="1.2" />
+              <text x="18" y="8" text-anchor="middle" fill="#94a3b8" font-size="5.5" font-weight="700">N</text>
+              <g transform="rotate(${eff.bearing.toFixed(1)} 18 18)">
+                <polygon points="18,6 21.5,19 18,16.8 14.5,19" fill="${activePhoto.color}" />
+                <polygon points="18,28 20.5,19 18,20.5 15.5,19" fill="#64748b" />
+              </g>
+              <circle cx="18" cy="18" r="2" fill="#f8fafc" />
+            </svg>
+            <div class="gps-hud-info">
+              <span class="gps-hud-heading">${escapeHtml(cardinal)} · ${eff.bearing.toFixed(1)}°${escapeHtml(refPart)}</span>
+              <span class="gps-hud-sub">${escapeHtml(eff.bearingSource || '')} · ${escapeHtml(gps.fovLabel)}</span>
+              ${fov3dHudHtml}
+              ${attPills.length ? `<div class="gps-hud-attitude">${attPills.join('')}</div>` : ''}
+            </div>
+          `;
+        } else {
+          hud.className = 'gps-map-hud';
+          hud.innerHTML = `
+            <div class="gps-hud-info">
+              <span class="gps-hud-heading">No Compass Heading</span>
+              <span class="gps-hud-sub">Pin plotted without viewing cone</span>
+              ${attPills.length ? `<div class="gps-hud-attitude">${attPills.join('')}</div>` : ''}
+            </div>
+          `;
+        }
+      }
+
+      function drawAllPlottedPhotos() {
+        if (!state.activeMap || !window.L) return;
+        const L = window.L;
+
+        state.photoMapLayers.forEach(group => state.activeMap.removeLayer(group));
+        state.photoMapLayers.clear();
+        state.activeFov3d = null;
+
+        const plottedPhotos = state.photos.filter(p => p.plotted && p.gps && p.gps.status === 'valid');
+        const overlay = byId('gpsMapOverlay');
+
+        if (plottedPhotos.length === 0) {
+          const anyGps = state.photos.some(p => p.gps && p.gps.status === 'valid');
+          if (overlay) {
+            overlay.classList.remove('hidden');
+            overlay.innerHTML = anyGps
+              ? '<strong>No photos checked for map</strong><span style="font-size:12px;">Check one or more GPS photos in the selection list to plot their cones.</span>'
+              : '<strong>No valid GPS coordinates in batch</strong><span style="font-size:12px;">On Android, zip your original photos in the Files app and upload the .zip here.</span>';
+          }
+          renderCompassHudAndMapStatus();
+          return;
+        }
+
+        if (overlay) {
+          overlay.classList.add('hidden');
+          overlay.innerHTML = '';
+        }
+
+        // Draw non-active first, active photo last so it renders cleanly on top
+        const ordered = plottedPhotos.slice().sort((a, b) => {
+          if (a.id === state.activePhotoId) return 1;
+          if (b.id === state.activePhotoId) return -1;
+          return 0;
+        });
+
+        const reach = state.mapConeReach || 150;
+
+        for (const photo of ordered) {
+          const isActive = photo.id === state.activePhotoId;
+          const color = photo.color;
+          const gps = photo.gps;
+          const orientation = photo.orientation;
+          const { latitude, longitude, fovDegrees, focalLength35mm, accuracyMeters } = gps;
+          const eff = getEffectiveBearing(gps, orientation);
+          const group = L.layerGroup();
+
+          const bindFocus = (layer) => {
+            layer.on('click', () => setActivePhoto(photo.id, false));
+            return layer;
+          };
+
+          if (isValidNumber(accuracyMeters) && accuracyMeters > 0) {
+            L.circle([latitude, longitude], {
+              radius: accuracyMeters,
+              color: '#94a3b8',
+              weight: 1,
+              dashArray: '4, 5',
+              fillColor: '#64748b',
+              fillOpacity: isActive ? 0.14 : 0.05,
+              interactive: false,
+            }).addTo(group);
+          }
+
+          const hasPitchOrRoll = Boolean(
+            orientation && (isValidNumber(orientation.pitch) || isValidNumber(orientation.roll))
+          );
+          const use3d = hasPitchOrRoll && state.map3dMode && isValidNumber(eff.bearing);
+
+          if (isValidNumber(eff.bearing)) {
+            if (use3d) {
+              const pitchDeg = isValidNumber(orientation.pitch) ? orientation.pitch : 0;
+              const rollDeg = isValidNumber(orientation.roll) ? orientation.roll : 0;
+              const proj = compute3DFovProjection(
+                latitude, longitude, eff.bearing, pitchDeg, rollDeg, reach, focalLength35mm, photo.aspectRatio
+              );
+              if (isActive) state.activeFov3d = proj;
+
+              const sectorRadius = Math.max(proj.maxHorizReach, reach * 0.15);
+              if (proj.fullCircle) {
+                bindFocus(L.circle([latitude, longitude], {
+                  radius: sectorRadius,
+                  color,
+                  weight: isActive ? 1.2 : 0.8,
+                  opacity: isActive ? 0.65 : 0.3,
+                  dashArray: '4, 4',
+                  fillColor: color,
+                  fillOpacity: isActive ? 0.13 : 0.05,
+                })).addTo(group);
+              } else {
+                const startA = eff.bearing + proj.minDelta;
+                const endA = eff.bearing + proj.maxDelta;
+                const pts = [[latitude, longitude]];
+                for (let a = startA; a < endA; a += 3) pts.push(destinationPoint(latitude, longitude, a, sectorRadius));
+                pts.push(destinationPoint(latitude, longitude, endA, sectorRadius));
+                bindFocus(L.polygon(pts, {
+                  color,
+                  weight: isActive ? 1.2 : 0.8,
+                  opacity: isActive ? 0.55 : 0.28,
+                  fillColor: color,
+                  fillOpacity: isActive ? 0.12 : 0.05,
+                })).addTo(group);
+              }
+
+              // 4 dashed frustum corner rays for active photo
+              if (isActive) {
+                proj.cornerPts.forEach(corner => {
+                  L.polyline([[latitude, longitude], corner], {
+                    color,
+                    weight: 1,
+                    opacity: 0.48,
+                    dashArray: '3, 5',
+                    interactive: false,
+                  }).addTo(group);
+                });
+              }
+
+              // Projected 3D footprint polygon
+              bindFocus(L.polygon(proj.footprintPts, {
+                color,
+                weight: isActive ? 1.8 : 1.1,
+                opacity: isActive ? 0.92 : 0.5,
+                fillColor: color,
+                fillOpacity: isActive ? 0.24 : 0.11,
+              })).addTo(group);
+
+              // Highlighted top edge of frustum
+              L.polyline(proj.topEdgePts, {
+                color: isActive ? '#ffffff' : color,
+                weight: isActive ? 2.8 : 1.5,
+                opacity: isActive ? 0.92 : 0.55,
+                interactive: false,
+              }).addTo(group);
+
+              // Faint full-reach Yaw reference & foreshortened optical axis ray
+              if (isActive && Math.abs(pitchDeg) > 1) {
+                L.polyline([[latitude, longitude], proj.yawRefPoint], {
+                  color: '#94a3b8',
+                  weight: 1.2,
+                  opacity: 0.45,
+                  dashArray: '3, 6',
+                  interactive: false,
+                }).addTo(group);
+              }
+              if (isActive) {
+                L.polyline([[latitude, longitude], proj.centerPoint], {
+                  color,
+                  weight: 2.3,
+                  opacity: 0.95,
+                  dashArray: '6, 5',
+                  interactive: false,
+                }).addTo(group);
+              }
+            } else {
+              // 2D Flat FOV Cone
+              const halfFov = (fovDegrees || 60) / 2;
+              const startA = eff.bearing - halfFov;
+              const endA = eff.bearing + halfFov;
+              const pts = [[latitude, longitude]];
+              for (let a = startA; a < endA; a += 3) pts.push(destinationPoint(latitude, longitude, a, reach));
+              pts.push(destinationPoint(latitude, longitude, endA, reach));
+
+              bindFocus(L.polygon(pts, {
+                color,
+                weight: isActive ? 1.8 : 1.1,
+                opacity: isActive ? 0.85 : 0.48,
+                fillColor: color,
+                fillOpacity: isActive ? 0.24 : 0.11,
+              })).addTo(group);
+
+              if (isActive) {
+                L.polyline([[latitude, longitude], destinationPoint(latitude, longitude, eff.bearing, reach)], {
+                  color,
+                  weight: 2.2,
+                  opacity: 0.92,
+                  dashArray: '6, 6',
+                  interactive: false,
+                }).addTo(group);
+              }
+            }
+          }
+
+          bindFocus(L.marker([latitude, longitude], {
+            icon: createCameraPinIcon(L, eff.bearing, color, isActive),
+            zIndexOffset: isActive ? 500 : 0,
+            title: photo.name,
+          })).addTo(group);
+
+          group.addTo(state.activeMap);
+          state.photoMapLayers.set(photo.id, group);
+        }
+
+        renderCompassHudAndMapStatus();
+      }
+
+      async function ensureBatchMapReady(autoFit = true) {
+        try {
+          const mapContainer = byId('gps-map');
+          const overlay = byId('gpsMapOverlay');
+          if (!mapContainer) return;
+
+          updateMapToolbarButtons();
+
+          if (state.activeMap) {
+            drawAllPlottedPhotos();
+            if (autoFit) fitAllPlottedBounds();
+            setTimeout(() => { if (state.activeMap) state.activeMap.invalidateSize(); }, 100);
+            return;
+          }
+
+          if (overlay) {
+            overlay.classList.remove('hidden');
+            overlay.innerHTML = '<span>Loading interactive Leaflet map…</span>';
+          }
+
+          const L = await ensureLeafletLoaded();
+          if (!L) {
+            if (overlay) {
+              overlay.classList.remove('hidden');
+              overlay.innerHTML = '<strong>Map unavailable offline</strong><span style="font-size:12px;">Coordinates and external map links remain available below.</span>';
+            }
+            return;
+          }
+
+          if (overlay) {
+            overlay.classList.add('hidden');
+            overlay.innerHTML = '';
+          }
+
+          const map = L.map(mapContainer, { zoomControl: true, attributionControl: true }).setView([20, 0], 2);
+          const streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; OpenStreetMap contributors',
+          });
+          const satelliteLayer = L.tileLayer(
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+            { maxZoom: 19, attribution: 'Tiles &copy; Esri' }
+          );
+
+          state.activeMap = map;
+          state.mapBaseLayers = { street: streetLayer, satellite: satelliteLayer };
+          (state.mapLayerType === 'satellite' ? satelliteLayer : streetLayer).addTo(map);
+
+          drawAllPlottedPhotos();
+          if (autoFit) fitAllPlottedBounds();
+
+          setTimeout(() => {
+            if (state.activeMap === map) {
+              map.invalidateSize();
+              if (autoFit) fitAllPlottedBounds();
+            }
+          }, 160);
+        } catch (err) {
+          diagLog(`Map init error (non-blocking): ${err.message}`, 'warn');
+        }
+      }
+
+      // =========================================================================
+      // Metadata Row Builder & UI Renderers
+      // =========================================================================
+      function buildFlatRows(segments, gps, orientation) {
+        const rows = [];
+        const seen = new Set();
+
+        if (segments && typeof segments === 'object') {
+          for (const [segName, segObj] of Object.entries(segments)) {
+            if (!segObj || typeof segObj !== 'object' || ArrayBuffer.isView(segObj) || segObj instanceof Date) continue;
+            for (const [key, val] of Object.entries(segObj)) {
+              const dedup = `${segName}:${key}`;
+              if (seen.has(dedup)) continue;
+              seen.add(dedup);
+              const isOrientComment = key === 'UserComment' && Boolean(orientation);
+              rows.push({
+                key,
+                segment: segName.toUpperCase(),
+                category: isOrientComment ? 'orientation' : mapSegmentToCategory(segName, key),
+                displayValue: key === 'UserComment' ? decodeUserComment(val) : formatValue(val),
+              });
+            }
+          }
+        }
+
+        if (orientation) {
+          if (isValidNumber(orientation.yaw)) {
+            rows.push({
+              key: 'ParsedYaw',
+              segment: 'ORIENTATION',
+              category: 'orientation',
+              displayValue: `${orientation.yawNormalized.toFixed(2)}° ${bearingToCardinal16(orientation.yawNormalized)} (raw: ${orientation.yaw})`,
+            });
+          }
+          if (isValidNumber(orientation.pitch)) {
+            rows.push({
+              key: 'ParsedPitch',
+              segment: 'ORIENTATION',
+              category: 'orientation',
+              displayValue: `${orientation.pitch > 0 ? '+' : ''}${orientation.pitch.toFixed(2)}°`,
+            });
+          }
+          if (isValidNumber(orientation.roll)) {
+            rows.push({
+              key: 'ParsedRoll',
+              segment: 'ORIENTATION',
+              category: 'orientation',
+              displayValue: `${orientation.roll > 0 ? '+' : ''}${orientation.roll.toFixed(2)}°`,
+            });
+          }
+        }
+
+        if (gps && gps.status === 'valid') {
+          if (!rows.some(r => r.key === 'latitude')) {
+            rows.unshift({ key: 'latitude', segment: 'GPS', category: 'gps', displayValue: gps.latitude.toFixed(6) });
+          }
+          if (!rows.some(r => r.key === 'longitude')) {
+            rows.unshift({ key: 'longitude', segment: 'GPS', category: 'gps', displayValue: gps.longitude.toFixed(6) });
+          }
+        }
+
+        rows.sort((a, b) => a.key.localeCompare(b.key));
+        return rows;
+      }
+
+      function updateBatchStatsHeader() {
+        const statsPill = byId('batchStatsPill');
+        const plottedBadge = byId('batchPlottedBadge');
+        const total = state.photos.length;
+        const gpsCount = state.photos.filter(p => p.gps && p.gps.status === 'valid').length;
+        const plottedCount = state.photos.filter(p => p.plotted && p.gps && p.gps.status === 'valid').length;
+
+        if (statsPill) {
+          statsPill.textContent = `${total} ${total === 1 ? 'photo' : 'photos'} · ${gpsCount} GPS · ${plottedCount} plotted`;
+          statsPill.classList.toggle('hidden', total === 0);
+        }
+        if (plottedBadge) {
+          plottedBadge.textContent = `Plotted: ${plottedCount} / ${gpsCount}`;
+        }
+      }
+
+      function renderActivePhotoViewer() {
+        const photo = getActivePhoto();
+        if (!photo) return;
+        const idx = state.photos.findIndex(p => p.id === photo.id);
+
+        const idxText = byId('viewerIndexText');
+        const dot = byId('viewerColorDot');
+        const img = byId('previewImg');
+        const fallback = byId('previewFallback');
+        const prevBtn = byId('btnViewerPrev');
+        const nextBtn = byId('btnViewerNext');
+        const nameEl = byId('viewerFileName');
+        const zipBadge = byId('viewerZipBadge');
+        const pillsEl = byId('viewerPills');
+
+        if (idxText) idxText.textContent = `${idx + 1} / ${state.photos.length}`;
+        if (dot) dot.style.backgroundColor = photo.color;
+        if (prevBtn) prevBtn.classList.toggle('hidden', state.photos.length <= 1);
+        if (nextBtn) nextBtn.classList.toggle('hidden', state.photos.length <= 1);
+
+        if (nameEl) {
+          nameEl.textContent = photo.name;
+          nameEl.title = photo.fullPath || photo.name;
+        }
+        if (zipBadge) {
+          if (photo.zipArchiveName) {
+            zipBadge.textContent = `ZIP: ${photo.zipArchiveName}`;
+            zipBadge.classList.remove('hidden');
+          } else {
+            zipBadge.classList.add('hidden');
+          }
+        }
+
+        if (img) {
+          img.classList.remove('hidden');
+          if (fallback) fallback.classList.add('hidden');
+          img.onload = () => {
+            if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+              const ar = img.naturalWidth / img.naturalHeight;
+              const changed = !photo.aspectRatio || Math.abs(photo.aspectRatio - ar) > 0.01;
+              photo.aspectRatio = ar;
+              photo.dimensionsText = `${img.naturalWidth} × ${img.naturalHeight}`;
+              if (changed && state.activeMap && photo.plotted && photo.gps && photo.gps.status === 'valid') {
+                drawAllPlottedPhotos();
+              }
+            }
+          };
+          img.onerror = () => {
+            img.classList.add('hidden');
+            if (fallback) fallback.classList.remove('hidden');
+          };
+          img.src = photo.objectUrl;
+        }
+
+        if (pillsEl) {
+          const pills = [];
+          if (photo.captureTimeStr) {
+            pills.push(`<span class="info-pill"><strong>Taken</strong> ${escapeHtml(photo.captureTimeStr)}</span>`);
+          }
+          if (photo.gps && photo.gps.status === 'valid') {
+            pills.push(`<span class="info-pill pill-gps">GPS Valid</span>`);
+          } else if (photo.gps && (photo.gps.status === 'zeroed' || photo.gps.status === 'likely_stripped')) {
+            pills.push(`<span class="info-pill pill-warn">GPS Redacted</span>`);
+          } else {
+            pills.push(`<span class="info-pill">No GPS</span>`);
+          }
+          if (photo.orientation) {
+            if (isValidNumber(photo.orientation.yawNormalized)) {
+              pills.push(`<span class="info-pill pill-ypr"><strong>Yaw</strong> ${photo.orientation.yawNormalized.toFixed(1)}°</span>`);
+            }
+            if (isValidNumber(photo.orientation.pitch)) {
+              pills.push(`<span class="info-pill pill-ypr"><strong>Pitch</strong> ${photo.orientation.pitch > 0 ? '+' : ''}${photo.orientation.pitch.toFixed(1)}°</span>`);
+            }
+            if (isValidNumber(photo.orientation.roll)) {
+              pills.push(`<span class="info-pill pill-ypr"><strong>Roll</strong> ${photo.orientation.roll > 0 ? '+' : ''}${photo.orientation.roll.toFixed(1)}°</span>`);
+            }
+          }
+          pillsEl.innerHTML = pills.join('');
+        }
+      }
+
+      function renderBatchPhotoList() {
+        const listEl = byId('batchPhotoList');
+        if (!listEl) return;
+
+        listEl.innerHTML = state.photos.map(photo => {
+          const isActive = photo.id === state.activePhotoId;
+          const hasGps = Boolean(photo.gps && photo.gps.status === 'valid');
+          const eff = getEffectiveBearing(photo.gps, photo.orientation);
+          const hasYpr = Boolean(photo.orientation && (isValidNumber(photo.orientation.pitch) || isValidNumber(photo.orientation.roll)));
+
+          let gpsBadge = '<span class="row-badge row-badge-none">No GPS</span>';
+          if (hasGps) gpsBadge = '<span class="row-badge row-badge-gps">GPS</span>';
+          else if (photo.gps && photo.gps.status === 'zeroed') gpsBadge = '<span class="row-badge row-badge-warn">Zeroed</span>';
+          else if (photo.gps && photo.gps.status === 'likely_stripped') gpsBadge = '<span class="row-badge row-badge-warn">Stripped</span>';
+
+          const yawBadge = isValidNumber(eff.bearing)
+            ? `<span class="row-badge row-badge-3d">${Math.round(eff.bearing)}° ${bearingToCardinal16(eff.bearing)}</span>`
+            : '';
+          const yprBadge = hasYpr ? '<span class="row-badge row-badge-3d">3D</span>' : '';
+
+          return `
+            <div class="photo-row${isActive ? ' active' : ''}" data-photo-id="${photo.id}">
+              <input type="checkbox" class="photo-row-check" data-check-id="${photo.id}" ${photo.plotted && hasGps ? 'checked' : ''} ${hasGps ? '' : 'disabled'} aria-label="Plot ${escapeHtml(photo.name)}" />
+              <span class="photo-row-swatch" style="background:${hasGps ? photo.color : '#475569'};"></span>
+              <img class="photo-row-thumb" src="${photo.objectUrl}" alt="" loading="lazy" />
+              <div class="photo-row-info">
+                <span class="photo-row-name" title="${escapeHtml(photo.fullPath || photo.name)}">${escapeHtml(photo.name)}</span>
+                <div class="photo-row-meta">
+                  ${gpsBadge}
+                  ${yawBadge}
+                  ${yprBadge}
+                  ${photo.captureTimeStr ? `<span>${escapeHtml(photo.captureTimeStr)}</span>` : ''}
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        updateBatchStatsHeader();
+      }
+
+      function renderSummaryStrip() {
+        const el = byId('summaryStrip');
+        const photo = getActivePhoto();
+        if (!el || !photo) return;
+        const m = photo.merged || {};
+        const make = m.Make ? String(m.Make).trim() : '';
+        const model = m.Model ? String(m.Model).trim() : '';
+        const camera = (make && model && !model.toLowerCase().startsWith(make.toLowerCase()))
+          ? `${make} ${model}`
+          : (model || make || '—');
+
+        const items = [
+          { label: 'Camera', val: camera },
+          { label: 'Lens', val: m.LensModel ? String(m.LensModel) : '—' },
+          { label: 'Focal Length', val: isValidNumber(m.FocalLength) ? `${Number(m.FocalLength.toFixed(1))}mm${m.FocalLengthIn35mmFormat ? ` (${m.FocalLengthIn35mmFormat}mm eq)` : ''}` : '—' },
+          { label: 'Aperture', val: isValidNumber(m.FNumber) ? `f/${Number(m.FNumber.toFixed(1))}` : '—' },
+          { label: 'Shutter', val: isValidNumber(m.ExposureTime) ? formatShutterSpeed(m.ExposureTime) : '—' },
+          { label: 'ISO', val: m.ISO !== undefined && m.ISO !== null ? String(m.ISO) : '—' },
+          { label: 'Date Taken', val: photo.captureTimeStr || '—' },
+        ];
+
+        el.innerHTML = items.map(it => `
+          <div class="summary-tile" title="${escapeHtml(it.val)}">
+            <span class="summary-label">${escapeHtml(it.label)}</span>
+            <span class="summary-val">${escapeHtml(it.val)}</span>
+          </div>
+        `).join('');
+      }
+
+      function renderGpsDetailCard() {
+        const photo = getActivePhoto();
+        if (!photo) return;
+        const gps = photo.gps || { status: 'none' };
+
+        const badge = byId('gpsCardBadge');
+        const foundBox = byId('gpsFoundBox');
+        const zeroedBox = byId('gpsZeroedBox');
+        const strippedBox = byId('gpsStrippedBox');
+        const noneBox = byId('gpsNoneBox');
+
+        if (foundBox) foundBox.classList.add('hidden');
+        if (zeroedBox) zeroedBox.classList.add('hidden');
+        if (strippedBox) strippedBox.classList.add('hidden');
+        if (noneBox) noneBox.classList.add('hidden');
+
+        if (gps.status === 'valid') {
+          if (badge) badge.textContent = 'VALID GPS';
+          const decStr = `${gps.latitude.toFixed(6)}, ${gps.longitude.toFixed(6)}`;
+          const dmsStr = `${decimalToDms(gps.latitude, true)} · ${decimalToDms(gps.longitude, false)}`;
+          const decEl = byId('gpsDecimalVal');
+          const dmsEl = byId('gpsDmsVal');
+          if (decEl) { decEl.textContent = decStr; decEl.dataset.coords = decStr; }
+          if (dmsEl) dmsEl.textContent = dmsStr;
+
+          const gm = byId('linkGoogleMaps');
+          const osm = byId('linkOsm');
+          if (gm) gm.href = `https://www.google.com/maps?q=${gps.latitude},${gps.longitude}`;
+          if (osm) osm.href = `https://www.openstreetmap.org/?mlat=${gps.latitude}&mlon=${gps.longitude}#map=16/${gps.latitude}/${gps.longitude}`;
+
+          const extras = byId('gpsExtraPills');
+          if (extras) {
+            const pills = [];
+            if (isValidNumber(gps.altitude)) pills.push({ l: 'Alt', v: `${gps.altitude.toFixed(1)} m` });
+            if (gps.direction) pills.push({ l: 'Dir', v: gps.direction });
+            if (gps.speed) pills.push({ l: 'Speed', v: gps.speed });
+            if (gps.accuracy) pills.push({ l: 'Accuracy', v: gps.accuracy });
+            if (gps.timestamp) pills.push({ l: 'GPS Time', v: gps.timestamp });
+            extras.innerHTML = pills.map(p => `<span class="info-pill"><strong>${escapeHtml(p.l)}</strong> ${escapeHtml(p.v)}</span>`).join('');
+          }
+          if (foundBox) foundBox.classList.remove('hidden');
+        } else if (gps.status === 'zeroed') {
+          if (badge) badge.textContent = 'ZEROED';
+          const tagsEl = byId('gpsZeroedTags');
+          if (tagsEl) {
+            tagsEl.innerHTML = (gps.zeroedTags || []).map(t => `<span class="zeroed-tag-chip">${escapeHtml(t)}</span>`).join('');
+          }
+          if (zeroedBox) zeroedBox.classList.remove('hidden');
+        } else if (gps.status === 'likely_stripped') {
+          if (badge) badge.textContent = 'STRIPPED';
+          const reasonEl = byId('gpsStrippedReason');
+          if (reasonEl) {
+            reasonEl.textContent = gps.isPickerName
+              ? `Filename "${gps.fileName}" matches Android's Photo Picker naming pattern, which strips EXIF GPS. Compress the original photo into a .zip in your Files app and load the .zip here.`
+              : 'Camera EXIF is present, but GPS tags are missing. On Android, zip the photo in your Files app and load the .zip to preserve GPS.';
+          }
+          if (strippedBox) strippedBox.classList.remove('hidden');
+        } else {
+          if (badge) badge.textContent = 'NO GPS';
+          if (noneBox) noneBox.classList.remove('hidden');
+        }
+      }
+
+      function renderOrientationCard() {
+        const photo = getActivePhoto();
+        if (!photo) return;
+        const orient = photo.orientation;
+
+        const badge = byId('orientSourceBadge');
+        const contentBox = byId('orientContentBox');
+        const emptyBox = byId('orientEmptyBox');
+        const svg = byId('orientHorizonSvg');
+        const cards = byId('orientYprCards');
+        const rawEl = byId('orientRawComment');
+
+        if (!orient) {
+          if (badge) badge.textContent = 'NONE';
+          if (contentBox) contentBox.classList.add('hidden');
+          if (emptyBox) emptyBox.classList.remove('hidden');
+          return;
+        }
+
+        if (badge) badge.textContent = orient.source || 'UserComment';
+        if (emptyBox) emptyBox.classList.add('hidden');
+        if (contentBox) contentBox.classList.remove('hidden');
+
+        const yawVal = isValidNumber(orient.yawNormalized) ? `${orient.yawNormalized.toFixed(1)}°` : '—';
+        const yawSub = isValidNumber(orient.yawNormalized) ? bearingToCardinal16(orient.yawNormalized) : '—';
+
+        const pitchVal = isValidNumber(orient.pitch) ? `${orient.pitch > 0 ? '+' : ''}${orient.pitch.toFixed(1)}°` : '—';
+        const pitchSub = !isValidNumber(orient.pitch) ? '—' : Math.abs(orient.pitch) < 1.5 ? 'Level' : orient.pitch > 0 ? 'Tilted Up' : 'Tilted Down';
+
+        const rollVal = isValidNumber(orient.roll) ? `${orient.roll > 0 ? '+' : ''}${orient.roll.toFixed(1)}°` : '—';
+        const rollSub = !isValidNumber(orient.roll) ? '—' : Math.abs(orient.roll) < 1.5 ? 'Level' : orient.roll > 0 ? 'Tilted Right' : 'Tilted Left';
+
+        if (cards) {
+          cards.innerHTML = `
+            <div class="ypr-box"><span class="ypr-box-label">Yaw</span><span class="ypr-box-val">${escapeHtml(yawVal)}</span><span class="ypr-box-sub">${escapeHtml(yawSub)}</span></div>
+            <div class="ypr-box"><span class="ypr-box-label">Pitch</span><span class="ypr-box-val">${escapeHtml(pitchVal)}</span><span class="ypr-box-sub">${escapeHtml(pitchSub)}</span></div>
+            <div class="ypr-box"><span class="ypr-box-label">Roll</span><span class="ypr-box-val">${escapeHtml(rollVal)}</span><span class="ypr-box-sub">${escapeHtml(rollSub)}</span></div>
+          `;
+        }
+
+        if (rawEl) rawEl.textContent = orient.userComment || '—';
+
+        if (svg) {
+          const p = isValidNumber(orient.pitch) ? orient.pitch : 0;
+          const r = isValidNumber(orient.roll) ? orient.roll : 0;
+          const pitchShift = Math.max(-36, Math.min(36, (p / 90) * 44));
+          const rollRot = -r;
+          svg.innerHTML = `
+            <defs>
+              <clipPath id="horizonClip"><circle cx="50" cy="50" r="46" /></clipPath>
+            </defs>
+            <g clip-path="url(#horizonClip)">
+              <g transform="rotate(${rollRot.toFixed(1)} 50 50) translate(0 ${pitchShift.toFixed(1)})">
+                <rect x="-50" y="-70" width="200" height="120" fill="#0284c7" />
+                <rect x="-50" y="50" width="200" height="120" fill="#1e293b" />
+                <line x1="-50" y1="50" x2="150" y2="50" stroke="#f8fafc" stroke-width="2" />
+                <line x1="36" y1="35" x2="64" y2="35" stroke="rgba(255,255,255,0.45)" stroke-width="1" />
+                <line x1="36" y1="65" x2="64" y2="65" stroke="rgba(255,255,255,0.45)" stroke-width="1" />
+              </g>
+            </g>
+            <circle cx="50" cy="50" r="46" fill="none" stroke="rgba(148,163,184,0.55)" stroke-width="2.5" />
+            <path d="M26 50 H41 M59 50 H74" stroke="#fbbf24" stroke-width="2.8" stroke-linecap="round" />
+            <circle cx="50" cy="50" r="3" fill="#fbbf24" />
+          `;
+        }
+      }
+
+      function renderRawJson(meta) {
+        const pre = byId('rawJsonPre');
+        if (!pre) return;
+        pre.textContent = (!meta || Object.keys(meta).length === 0) ? '{}' : JSON.stringify(meta, jsonReplacer, 2);
+      }
+
+      function updateTabCounts() {
+        const tabs = byId('categoryTabs');
+        const photo = getActivePhoto();
+        if (!tabs) return;
+        const rows = photo ? photo.flatRows : [];
+        const counts = { all: rows.length, exif: 0, gps: 0, orientation: 0, xmp_iptc: 0 };
+        for (const r of rows) {
+          if (counts[r.category] !== undefined) counts[r.category]++;
+        }
+        tabs.querySelectorAll('[data-count]').forEach(el => {
+          el.textContent = String(counts[el.dataset.count] ?? 0);
+        });
+      }
+
+      function updateTabStyles() {
+        const tabs = byId('categoryTabs');
+        if (!tabs) return;
+        tabs.querySelectorAll('.tab-btn').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.tab === state.activeTab);
+        });
+      }
+
+      function renderMetadataTable() {
+        const tableView = byId('tableView');
+        const jsonView = byId('jsonView');
+        const tbody = byId('metadataTbody');
+        const emptyState = byId('tableEmptyState');
+        const photo = getActivePhoto();
+
+        if (state.activeTab === 'json') {
+          if (tableView) tableView.classList.add('hidden');
+          if (jsonView) jsonView.classList.remove('hidden');
+          renderRawJson(photo ? photo.merged : {});
+          return;
+        }
+
+        if (jsonView) jsonView.classList.add('hidden');
+        if (tableView) tableView.classList.remove('hidden');
+        if (!tbody) return;
+
+        const rows = photo ? photo.flatRows : [];
+        const q = state.searchQuery.trim().toLowerCase();
+        const filtered = rows.filter(r => {
+          if (state.activeTab !== 'all' && r.category !== state.activeTab) return false;
+          if (!q) return true;
+          return r.key.toLowerCase().includes(q) || r.displayValue.toLowerCase().includes(q) || r.segment.toLowerCase().includes(q);
+        });
+
+        if (filtered.length === 0) {
+          tbody.innerHTML = '';
+          if (emptyState) emptyState.classList.remove('hidden');
+          return;
+        }
+
+        if (emptyState) emptyState.classList.add('hidden');
+        tbody.innerHTML = filtered.map(r => `
+          <tr>
+            <td class="col-tag">${escapeHtml(r.key)}</td>
+            <td class="col-seg hide-sm"><span class="seg-badge">${escapeHtml(r.segment)}</span></td>
+            <td class="col-val">${escapeHtml(r.displayValue)}</td>
+          </tr>
+        `).join('');
+      }
+
+      function setActivePhoto(photoId, zoomMap = false) {
+        const photo = state.photos.find(p => p.id === photoId);
+        if (!photo) return;
+        state.activePhotoId = photo.id;
+
+        renderActivePhotoViewer();
+        renderBatchPhotoList();
+        renderSummaryStrip();
+        renderGpsDetailCard();
+        renderOrientationCard();
+        renderRawJson(photo.merged);
+        updateTabCounts();
+        renderMetadataTable();
+
+        const rowEl = document.querySelector(`.photo-row[data-photo-id="${photo.id}"]`);
+        if (rowEl && typeof rowEl.scrollIntoView === 'function') {
+          rowEl.scrollIntoView({ block: 'nearest' });
+        }
+
+        if (state.activeMap) {
+          drawAllPlottedPhotos();
+          if (zoomMap && photo.gps && photo.gps.status === 'valid') {
+            focusPhotoOnMap(photo.id);
+          }
+        }
+      }
+
+      function stepActivePhoto(delta) {
+        if (state.photos.length <= 1) return;
+        const idx = state.photos.findIndex(p => p.id === state.activePhotoId);
+        const nextIdx = (idx + delta + state.photos.length) % state.photos.length;
+        setActivePhoto(state.photos[nextIdx].id, false);
+        const lb = byId('lightboxModal');
+        if (lb && !lb.classList.contains('hidden')) openLightbox();
+      }
+
+      function openLightbox() {
+        const photo = getActivePhoto();
+        const modal = byId('lightboxModal');
+        const img = byId('lightboxImg');
+        const caption = byId('lightboxCaption');
+        if (!photo || !modal || !img) return;
+        const idx = state.photos.findIndex(p => p.id === photo.id);
+        img.src = photo.objectUrl;
+        if (caption) caption.textContent = `${idx + 1} / ${state.photos.length} · ${photo.name}`;
+        modal.classList.remove('hidden');
+      }
+
+      function closeLightbox() {
+        const modal = byId('lightboxModal');
+        if (modal) modal.classList.add('hidden');
+      }
+
+      function jumpToTab(tabName) {
+        state.activeTab = tabName;
+        updateTabStyles();
+        renderMetadataTable();
+        const card = byId('inspectorCard');
+        if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+
+      // =========================================================================
+      // Batch Ingestion & Resilient EXIF/GPS/Orientation Pipeline
+      // =========================================================================
+      function setLoadingProgress(title, subtitle, fraction) {
+        const t = byId('loadingTitle');
+        const s = byId('loadingSubtitle');
+        const fill = byId('loadingProgressFill');
+        if (t && title) t.textContent = title;
+        if (s && subtitle !== undefined) s.textContent = subtitle;
+        if (fill && isValidNumber(fraction)) {
+          fill.style.width = `${Math.max(0, Math.min(100, Math.round(fraction * 100)))}%`;
+        }
+      }
+
+      const yieldFrame = () => new Promise(resolve => setTimeout(resolve, 0));
+
+      async function parseSingleImageRecord(item, exifr) {
+        const { buffer, name, fullPath, zipArchiveName, magic, rawType, originalFileObj } = item;
+        const detectedMime = magic ? magic.mime : (rawType || 'image/jpeg');
+        const isImgType = (rawType || '').toLowerCase().startsWith('image/');
+        const previewBlob = (originalFileObj && isImgType && rawType !== 'application/octet-stream')
+          ? originalFileObj
+          : new Blob([buffer], { type: detectedMime });
+        const objectUrl = URL.createObjectURL(previewBlob);
+
+        let gpsDirect = null;
+        let segments = null;
+
+        if (exifr) {
+          try { gpsDirect = await exifr.gps(buffer); } catch (err) { diagLog(`exifr.gps [${name}]: ${err.message}`, 'warn'); }
+          try {
+            segments = await exifr.parse(buffer, {
+              tiff: true, exif: true, gps: true, xmp: true, iptc: true, icc: true,
+              jfif: true, ihdr: true, interop: true, makerNote: true, userComment: true,
+              mergeOutput: false, sanitize: false, reviveValues: true,
+            });
+          } catch {
+            // Minimal fallback pass
+            try {
+              segments = await exifr.parse(buffer, {
+                tiff: true, exif: true, gps: true, xmp: false, iptc: false, icc: false,
+                mergeOutput: false, sanitize: false, reviveValues: true,
+              });
+            } catch { /* Fall through to binary parser */ }
+          }
+        }
+
+        // Always run built-in binary EXIF parser to guarantee full tag 0x9286 UserComment & JPEG COM
+        const binaryParsed = parseExifBinary(buffer);
+        if (binaryParsed) {
+          if (!segments) segments = {};
+          for (const [segKey, segVal] of Object.entries(binaryParsed)) {
+            if (!segments[segKey]) segments[segKey] = Object.assign({}, segVal);
+            else segments[segKey] = Object.assign({}, segVal, segments[segKey]);
+          }
+
+          const isTruncated = (v) => {
+            const s = decodeUserComment(v);
+            return !s || /^(?:ASCII|UNICODE|JIS)$/i.test(String(v || '').trim());
+          };
+
+          if (binaryParsed.exif && binaryParsed.exif.UserComment) {
+            const cur = segments.exif && segments.exif.UserComment;
+            if (isTruncated(cur) || binaryParsed.exif.UserComment.length > decodeUserComment(cur).length) {
+              if (!segments.exif) segments.exif = {};
+              segments.exif.UserComment = binaryParsed.exif.UserComment;
+            }
+          }
+          if (binaryParsed.ifd0 && binaryParsed.ifd0.UserComment) {
+            const cur = segments.ifd0 && segments.ifd0.UserComment;
+            if (isTruncated(cur) || binaryParsed.ifd0.UserComment.length > decodeUserComment(cur).length) {
+              if (!segments.ifd0) segments.ifd0 = {};
+              segments.ifd0.UserComment = binaryParsed.ifd0.UserComment;
+            }
+          }
+        }
+
+        const merged = {};
+        if (segments && typeof segments === 'object') {
+          for (const segObj of Object.values(segments)) {
+            if (segObj && typeof segObj === 'object' && !ArrayBuffer.isView(segObj) && !(segObj instanceof Date)) {
+              Object.assign(merged, segObj);
+            }
+          }
+        }
+
+        const hasCameraExif = Boolean(
+          merged.Make || merged.Model || merged.ExposureTime || merged.FNumber || merged.ISO || merged.DateTimeOriginal
+        );
+
+        const orientation = extractOrientationInfo(segments, merged, buffer);
+        if (orientation) {
+          merged.orientation = {
+            yaw: orientation.yaw,
+            yawNormalized: orientation.yawNormalized,
+            pitch: orientation.pitch,
+            roll: orientation.roll,
+            source: orientation.source,
+            userComment: orientation.userComment,
+          };
+        }
+
+        const gps = extractGpsInfo(gpsDirect, segments, name, hasCameraExif);
+        if (gps.status === 'valid') {
+          merged.latitude = gps.latitude;
+          merged.longitude = gps.longitude;
+        }
+
+        let aspectRatio = null;
+        let dimensionsText = 'Unknown';
+        const w = Number(merged.ExifImageWidth || merged.ImageWidth || merged.PixelXDimension || 0);
+        const h = Number(merged.ExifImageHeight || merged.ImageHeight || merged.PixelYDimension || 0);
+        if (w > 0 && h > 0) {
+          aspectRatio = w / h;
+          dimensionsText = `${w} × ${h}`;
+        }
+
+        const rawDate = merged.DateTimeOriginal || merged.CreateDate || merged.ModifyDate;
+        const captureTimeStr = rawDate ? formatDate(rawDate) : '';
+        const id = state.nextPhotoId++;
+        const color = PHOTO_PALETTE[(id - 1) % PHOTO_PALETTE.length];
+
+        return {
+          id,
+          name,
+          fullPath: fullPath || name,
+          zipArchiveName: zipArchiveName || null,
+          size: buffer.byteLength,
+          mime: detectedMime,
+          color,
+          objectUrl,
+          aspectRatio,
+          dimensionsText,
+          segments,
+          merged,
+          flatRows: buildFlatRows(segments, gps, orientation),
+          gps,
+          orientation,
+          plotted: gps.status === 'valid',
+          captureTimeStr,
+        };
+      }
+
+      async function handleFiles(files, append = false) {
+        if (!files || files.length === 0) return;
+        hideGlobalError();
+        hideUploadStatus();
+
+        const uploadView = byId('uploadView');
+        const workspaceView = byId('workspaceView');
+        const loadingView = byId('loadingView');
+
+        if (uploadView) uploadView.classList.add('hidden');
+        if (workspaceView) workspaceView.classList.add('hidden');
+        if (loadingView) loadingView.classList.remove('hidden');
+
+        setLoadingProgress('Reading selected files…', `Scanning ${files.length} file(s)`, 0.05);
+
+        const queue = [];
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          const displayName = file.name || `File_${i + 1}`;
+          diagLog(`Reading "${displayName}" (${formatBytes(file.size)}, type="${file.type || 'empty'}")`, 'info');
+          setLoadingProgress(`Reading ${i + 1} / ${files.length}…`, displayName, 0.05 + (i / files.length) * 0.25);
+
+          let buffer;
+          try {
+            buffer = await readFileAsArrayBuffer(file);
+          } catch (err) {
+            diagLog(`Failed reading "${displayName}": ${err.message}`, 'error');
+            continue;
+          }
+
+          if (isZipBuffer(buffer) || /\.zip$/i.test(displayName)) {
+            setLoadingProgress(`Extracting ZIP (${displayName})…`, 'Decompressing archive entries', 0.25);
+            try {
+              const zipRes = await extractImagesFromZip(buffer);
+              if (zipRes.images.length === 0) {
+                const reason = zipRes.encryptedCount > 0
+                  ? 'Archive is password-protected/encrypted.'
+                  : `No supported images found (${zipRes.totalEntries} entries scanned).`;
+                showGlobalError(`"${displayName}": ${reason}`, 'ZIP Extraction Warning');
+              } else {
+                for (const img of zipRes.images) {
+                  queue.push({
+                    buffer: img.buffer,
+                    name: img.name,
+                    fullPath: img.fullPath,
+                    zipArchiveName: displayName,
+                    magic: img.magic,
+                    rawType: img.magic.mime,
+                    originalFileObj: null,
+                  });
+                }
+                diagLog(`Extracted ${zipRes.images.length} image(s) from "${displayName}"`, 'ok');
+              }
+            } catch (err) {
+              showGlobalError(`ZIP error for "${displayName}": ${err.message}`, 'ZIP Extraction Error');
+            }
+          } else {
+            const magic = detectFormatFromMagicBytes(buffer);
+            const rawType = (file.type || '').toLowerCase();
+            if (magic || rawType.startsWith('image/')) {
+              queue.push({
+                buffer,
+                name: displayName,
+                fullPath: displayName,
+                zipArchiveName: null,
+                magic,
+                rawType: file.type,
+                originalFileObj: file,
+              });
+            } else {
+              diagLog(`Skipped non-image "${displayName}" [magic: ${bytesToHex(buffer, 8)}]`, 'warn');
+            }
+          }
+          await yieldFrame();
+        }
+
+        if (queue.length === 0) {
+          if (loadingView) loadingView.classList.add('hidden');
+          if (state.photos.length > 0 && append) {
+            if (workspaceView) workspaceView.classList.remove('hidden');
+            showToast('No supported photos found in selection.', 'error');
+          } else {
+            if (uploadView) uploadView.classList.remove('hidden');
+            showUploadStatus('No supported photos found in the selected file(s).', 'error', false);
+          }
+          return;
+        }
+
+        setLoadingProgress('Loading EXIF parser…', 'Preparing exifr + built-in binary parser', 0.32);
+        const exifr = await ensureExifrLoaded();
+
+        if (!append) {
+          state.photos.forEach(p => { if (p.objectUrl) URL.revokeObjectURL(p.objectUrl); });
+          state.photos = [];
+          state.activePhotoId = null;
+          state.nextPhotoId = 1;
+        }
+
+        const newlyAdded = [];
+        for (let i = 0; i < queue.length; i++) {
+          const item = queue[i];
+          setLoadingProgress(`Parsing ${i + 1} / ${queue.length}…`, item.name, 0.35 + ((i + 1) / queue.length) * 0.65);
+          try {
+            const rec = await parseSingleImageRecord(item, exifr);
+            state.photos.push(rec);
+            newlyAdded.push(rec);
+            diagLog(`[${i + 1}/${queue.length}] ${rec.name} | GPS=${rec.gps.status} | YPR=${rec.orientation ? 'yes' : 'no'}`, rec.gps.status === 'valid' ? 'ok' : 'info');
+          } catch (err) {
+            diagLog(`Parse error "${item.name}": ${err.message}`, 'error');
+          }
+          await yieldFrame();
+        }
+
+        if (!append || !state.activePhotoId) {
+          const firstGps = newlyAdded.find(p => p.gps && p.gps.status === 'valid');
+          state.activePhotoId = (firstGps || newlyAdded[0] || state.photos[0]).id;
+        }
+
+        // Reveal header workspace buttons & workspace view
+        ['headerAddLabel', 'headerLoadNewLabel', 'btnExportBatch', 'btnToggleHeaderLog'].forEach(id => {
+          const el = byId(id);
+          if (el) el.classList.remove('hidden');
+        });
+        const privPill = byId('headerPrivacyPill');
+        if (privPill) privPill.classList.add('hidden');
+
+        if (loadingView) loadingView.classList.add('hidden');
+        if (workspaceView) workspaceView.classList.remove('hidden');
+
+        state.activeTab = 'all';
+        state.searchQuery = '';
+        const searchEl = byId('searchInput');
+        if (searchEl) searchEl.value = '';
+        updateTabStyles();
+
+        renderActivePhotoViewer();
+        renderBatchPhotoList();
+        renderSummaryStrip();
+        renderGpsDetailCard();
+        renderOrientationCard();
+        const activePhoto = getActivePhoto();
+        renderRawJson(activePhoto ? activePhoto.merged : {});
+        updateTabCounts();
+        renderMetadataTable();
+
+        await ensureBatchMapReady(true);
+        showToast(`Loaded ${newlyAdded.length} ${newlyAdded.length === 1 ? 'photo' : 'photos'}.`, 'success');
+      }
+
+      // =========================================================================
+      // Clipboard (document.execCommand('copy')) & Downloads
+      // =========================================================================
+      function copyTextToClipboard(text, successMsg) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast(successMsg, 'success');
+        } catch {
+          showToast('Copy to clipboard failed.', 'error');
+        } finally {
+          document.body.removeChild(ta);
+        }
+      }
+
+      function triggerDownload(content, filename, mimeType) {
+        const blob = new Blob([content], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      // =========================================================================
+      // UI Event Listeners
+      // =========================================================================
+      document.querySelectorAll('.picker-trigger').forEach(label => {
+        label.addEventListener('click', () => {
+          state.appendMode = label.dataset.loadMode === 'append';
+          state.pickerPending = true;
+          clearTimeout(state.pickerFocusTimer);
+          diagLog(`File picker opened (mode=${state.appendMode ? 'append' : 'replace'})`, 'info');
+        });
+      });
+
+      window.addEventListener('focus', () => {
+        if (!state.pickerPending) return;
+        clearTimeout(state.pickerFocusTimer);
+        state.pickerFocusTimer = setTimeout(() => {
+          if (state.pickerPending) {
+            state.pickerPending = false;
+            diagLog('Picker closed without returning files.', 'warn');
+          }
+        }, 1500);
+      });
+
+      ['dragenter', 'dragover'].forEach(evt => {
+        on('dropZone', evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const dz = byId('dropZone');
+          if (dz) dz.classList.add('drag-active');
+        });
+      });
+
+      ['dragleave', 'drop'].forEach(evt => {
+        on('dropZone', evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const dz = byId('dropZone');
+          if (dz) dz.classList.remove('drag-active');
+        });
+      });
+
+      on('dropZone', 'drop', (e) => {
+        const files = e.dataTransfer && e.dataTransfer.files ? Array.from(e.dataTransfer.files) : [];
+        if (files.length > 0) handleFiles(files, false);
+      });
+
+      // Active Photo Viewer & Lightbox
+      on('btnViewerPrev', 'click', (e) => { e.stopPropagation(); stepActivePhoto(-1); });
+      on('btnViewerNext', 'click', (e) => { e.stopPropagation(); stepActivePhoto(1); });
+      on('viewerStage', 'click', (e) => { if (!e.target.closest('button')) openLightbox(); });
+      on('btnCloseLightbox', 'click', closeLightbox);
+      on('btnLightboxPrev', 'click', () => stepActivePhoto(-1));
+      on('btnLightboxNext', 'click', () => stepActivePhoto(1));
+      on('lightboxModal', 'click', (e) => { if (e.target === byId('lightboxModal')) closeLightbox(); });
+
+      window.addEventListener('keydown', (e) => {
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        if (e.key === 'Escape') { closeLightbox(); return; }
+        if (state.photos.length > 1) {
+          if (e.key === 'ArrowLeft') stepActivePhoto(-1);
+          else if (e.key === 'ArrowRight') stepActivePhoto(1);
+        }
+      });
+
+      // Batch Photo Selection List
+      on('batchPhotoList', 'change', (e) => {
+        const cb = e.target.closest('.photo-row-check');
+        if (!cb) return;
+        const photo = state.photos.find(p => p.id === Number(cb.dataset.checkId));
+        if (!photo) return;
+        photo.plotted = cb.checked;
+        updateBatchStatsHeader();
+        drawAllPlottedPhotos();
+      });
+
+      on('batchPhotoList', 'click', (e) => {
+        if (e.target.closest('.photo-row-check')) return;
+        const row = e.target.closest('.photo-row');
+        if (row) setActivePhoto(Number(row.dataset.photoId), false);
+      });
+
+      on('batchPhotoList', 'dblclick', (e) => {
+        if (e.target.closest('.photo-row-check')) return;
+        const row = e.target.closest('.photo-row');
+        if (!row) return;
+        const id = Number(row.dataset.photoId);
+        const photo = state.photos.find(p => p.id === id);
+        if (!photo) return;
+        if (photo.gps && photo.gps.status === 'valid') photo.plotted = true;
+        setActivePhoto(id, true);
+      });
+
+      on('btnSelectAllGps', 'click', () => {
+        state.photos.forEach(p => { p.plotted = Boolean(p.gps && p.gps.status === 'valid'); });
+        renderBatchPhotoList();
+        drawAllPlottedPhotos();
+        fitAllPlottedBounds();
+      });
+
+      on('btnSelectNone', 'click', () => {
+        state.photos.forEach(p => { p.plotted = false; });
+        renderBatchPhotoList();
+        drawAllPlottedPhotos();
+      });
+
+      on('btnSelectActiveOnly', 'click', () => {
+        const active = getActivePhoto();
+        state.photos.forEach(p => {
+          p.plotted = Boolean(active && p.id === active.id && p.gps && p.gps.status === 'valid');
+        });
+        renderBatchPhotoList();
+        drawAllPlottedPhotos();
+        if (active) focusPhotoOnMap(active.id);
+      });
+
+      // Map Toolbar Controls
+      on('mapToolbar', 'click', (e) => {
+        const layerBtn = e.target.closest('[data-map-layer]');
+        if (layerBtn) {
+          const next = layerBtn.dataset.mapLayer;
+          if (next && next !== state.mapLayerType) {
+            state.mapLayerType = next;
+            updateMapToolbarButtons();
+            if (state.activeMap && state.mapBaseLayers) {
+              if (next === 'satellite') {
+                state.activeMap.removeLayer(state.mapBaseLayers.street);
+                state.mapBaseLayers.satellite.addTo(state.activeMap);
+              } else {
+                state.activeMap.removeLayer(state.mapBaseLayers.satellite);
+                state.mapBaseLayers.street.addTo(state.activeMap);
+              }
+            }
+          }
+          return;
+        }
+
+        const reachBtn = e.target.closest('[data-cone-reach]');
+        if (reachBtn) {
+          const next = Number(reachBtn.dataset.coneReach);
+          if (isValidNumber(next) && next !== state.mapConeReach) {
+            state.mapConeReach = next;
+            updateMapToolbarButtons();
+            drawAllPlottedPhotos();
+          }
+          return;
+        }
+
+        const modeBtn = e.target.closest('[data-cone-mode]');
+        if (modeBtn) {
+          const next3d = modeBtn.dataset.coneMode === '3d';
+          if (next3d !== state.map3dMode) {
+            state.map3dMode = next3d;
+            updateMapToolbarButtons();
+            drawAllPlottedPhotos();
+          }
+          return;
+        }
+
+        const bearingBtn = e.target.closest('[data-bearing-source]');
+        if (bearingBtn) {
+          const next = bearingBtn.dataset.bearingSource;
+          if (next && next !== state.mapBearingSource) {
+            state.mapBearingSource = next;
+            updateMapToolbarButtons();
+            renderBatchPhotoList();
+            drawAllPlottedPhotos();
+          }
+        }
+      });
+
+      on('btnMapFitAll', 'click', fitAllPlottedBounds);
+      on('btnMapRecenterActive', 'click', () => {
+        const active = getActivePhoto();
+        if (!active || !active.gps || active.gps.status !== 'valid') {
+          showToast('Active photo has no valid GPS coordinates.', 'error');
+          return;
+        }
+        if (!active.plotted) {
+          active.plotted = true;
+          renderBatchPhotoList();
+          drawAllPlottedPhotos();
+        }
+        focusPhotoOnMap(active.id);
+      });
+
+      // Inspector Tabs, Search, Exports & Diagnostics
+      on('categoryTabs', 'click', (e) => {
+        const btn = e.target.closest('.tab-btn');
+        if (!btn) return;
+        state.activeTab = btn.dataset.tab;
+        updateTabStyles();
+        renderMetadataTable();
+      });
+
+      on('searchInput', 'input', (e) => {
+        state.searchQuery = e.target.value;
+        renderMetadataTable();
+      });
+
+      on('btnDismissError', 'click', hideGlobalError);
+      on('btnToggleHeaderLog', 'click', () => {
+        const drawer = byId('workspaceDiagDrawer');
+        if (drawer) drawer.classList.toggle('hidden');
+      });
+
+      document.querySelectorAll('.btn-copy-log').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const text = diag.getEntries().map(e => `[${e.ts}] [${e.level.toUpperCase()}] ${e.message}`).join('\n');
+          copyTextToClipboard(text || '(empty log)', 'Diagnostic log copied!');
+        });
+      });
+
+      document.querySelectorAll('.btn-clear-log').forEach(btn => {
+        btn.addEventListener('click', () => diag.clear());
+      });
+
+      on('btnCopyCoords', 'click', () => {
+        const el = byId('gpsDecimalVal');
+        if (el && el.dataset.coords) copyTextToClipboard(el.dataset.coords, 'GPS coordinates copied!');
+      });
+
+      on('btnCopyJson', 'click', () => {
+        const photo = getActivePhoto();
+        copyTextToClipboard(JSON.stringify((photo && photo.merged) || {}, jsonReplacer, 2), 'Active photo JSON copied!');
+      });
+
+      on('btnDownloadJson', 'click', () => {
+        const photo = getActivePhoto();
+        const base = ((photo && photo.name) || 'metadata').replace(/\.[^/.]+$/, '');
+        triggerDownload(JSON.stringify((photo && photo.merged) || {}, jsonReplacer, 2), `${base}-exif.json`, 'application/json');
+        showToast('Downloaded JSON file.', 'success');
+      });
+
+      on('btnDownloadCsv', 'click', () => {
+        const photo = getActivePhoto();
+        const base = ((photo && photo.name) || 'metadata').replace(/\.[^/.]+$/, '');
+        const esc = (v) => `"${String(v).replace(/"/g, '""')}"`;
+        const header = ['Tag Name', 'Segment', 'Value'].map(esc).join(',');
+        const lines = ((photo && photo.flatRows) || []).map(r => [r.key, r.segment, r.displayValue].map(esc).join(','));
+        triggerDownload([header, ...lines].join('\n'), `${base}-exif.csv`, 'text/csv;charset=utf-8;');
+        showToast('Downloaded CSV file.', 'success');
+      });
+
+      on('btnExportBatch', 'click', () => {
+        const payload = state.photos.map(p => ({
+          name: p.name,
+          fullPath: p.fullPath,
+          zipArchiveName: p.zipArchiveName,
+          size: p.size,
+          dimensions: p.dimensionsText,
+          plotted: p.plotted,
+          gps: p.gps,
+          orientation: p.orientation,
+          metadata: p.merged,
+        }));
+        triggerDownload(JSON.stringify(payload, jsonReplacer, 2), 'batch-exif-map.json', 'application/json');
+        showToast(`Exported ${payload.length} photo(s) as JSON.`, 'success');
+      });
+
+      on('btnJumpGpsTab', 'click', () => jumpToTab('gps'));
+      on('btnJumpJsonTab', 'click', () => jumpToTab('json'));
+
+      diagLog(`App initialized & ready (DecompressionStream=${typeof DecompressionStream === 'function' ? 'supported' : 'fallback'})`, 'ok');
+      ensureExifrLoaded().catch(() => {});
+    })();
+  </script>
+</body>
+</html>

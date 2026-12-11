@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>In-Browser Object Detector (Transformers.js)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; background: #111; color: #eee; }
+    .drop-zone { border: 2px dashed #444; border-radius: 10px; padding: 1.5rem; text-align: center; margin-bottom: 1rem; transition: border-color 0.15s; }
+    .drop-zone.dragover { border-color: #3b82f6; background: #172033; }
+    .upload-btn { background: #3b82f6; color: #fff; border: none; border-radius: 6px; padding: 0.6rem 1.2rem; font-size: 0.95rem; font-weight: 600; cursor: pointer; }
+    .upload-btn:hover { background: #2563eb; }
+    .sr-only { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip: rect(0, 0, 0, 0); }
+    .controls { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; font-size: 0.9rem; color: #9ca3af; }
+    .controls input[type="range"] { flex: 1; accent-color: #3b82f6; }
+    #status { font-size: 0.9rem; color: #9ca3af; margin-bottom: 0.75rem; }
+    #canvas { display: none; max-width: 100%; height: auto; border-radius: 8px; background: #000; }
+    #summary { margin-top: 0.75rem; font-size: 0.9rem; color: #d1d5db; }
+  </style>
+</head>
+<body>
+  <h2>In-Browser Object Detector</h2>
+  <div id="status">Initializing…</div>
+
+  <div class="drop-zone" id="dropZone">
+    <button type="button" class="upload-btn" id="uploadBtn">Choose Photo</button>
+    <p style="margin: 0.6rem 0 0; font-size: 0.85rem; color: #9ca3af;">or drag and drop an image here</p>
+    <input type="file" id="fileInput" class="sr-only" accept="image/*" />
+  </div>
+
+  <div class="controls">
+    <label for="threshold">Confidence threshold: <strong id="thresholdVal">50%</strong></label>
+    <input type="range" id="threshold" min="0.1" max="0.95" step="0.05" value="0.5" />
+  </div>
+
+  <canvas id="canvas"></canvas>
+  <div id="summary"></div>
+
+  <script>
+    if (location.protocol === 'file:') {
+      document.getElementById('status').textContent =
+        'Warning: Opened via file:// — run via a local server (e.g., python3 -m http.server 8080) if model loading fails.';
+    }
+  </script>
+
+  <script type="module">
+    import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
+
+    env.useWasmCache = true;
+
+    const statusEl = document.getElementById('status');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const fileInput = document.getElementById('fileInput');
+    const dropZone = document.getElementById('dropZone');
+    const thresholdInput = document.getElementById('threshold');
+    const thresholdVal = document.getElementById('thresholdVal');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const summaryEl = document.getElementById('summary');
+
+    let detector = null;
+    let currentImage = null;
+    let lastDetections = [];
+    let pendingFile = null;
+    let device = 'wasm';
+
+    function colorForLabel(label) {
+      let hash = 0;
+      for (let i = 0; i < label.length; i++) hash = label.charCodeAt(i) + ((hash << 5) - hash);
+      return `hsl(${Math.abs(hash) % 360}, 85%, 55%)`;
+    }
+
+    async function loadPipeline(targetDevice) {
+      return pipeline('object-detection', 'Xenova/detr-resnet-50', {
+        device: targetDevice,
+        progress_callback: (e) => {
+          if (e.status === 'progress_total') {
+            statusEl.textContent = `Downloading model (${targetDevice.toUpperCase()}): ${Math.round(e.progress)}%`;
+          }
+        }
+      });
+    }
+
+    async function initModel() {
+      const adapter = navigator.gpu ? await navigator.gpu.requestAdapter().catch(() => null) : null;
+      device = adapter ? 'webgpu' : 'wasm';
+
+      try {
+        detector = await loadPipeline(device);
+      } catch (err) {
+        if (device === 'webgpu') {
+          statusEl.textContent = 'WebGPU failed, falling back to WASM…';
+          device = 'wasm';
+          detector = await loadPipeline('wasm');
+        } else {
+          statusEl.textContent = `Error loading model: ${err.message}`;
+          return;
+        }
+      }
+
+      statusEl.textContent = `Ready (running on ${device.toUpperCase()})`;
+      if (pendingFile) {
+        const file = pendingFile;
+        pendingFile = null;
+        analyzeImage(file);
+      }
+    }
+
+    function renderCanvas() {
+      if (!currentImage) return;
+
+      const minScore = parseFloat(thresholdInput.value);
+      const filtered = lastDetections.filter((d) => d.score >= minScore);
+
+      canvas.width = currentImage.naturalWidth;
+      canvas.height = currentImage.naturalHeight;
+      canvas.style.display = 'block';
+      ctx.drawImage(currentImage, 0, 0);
+
+      const scale = Math.max(canvas.width, canvas.height) / 800;
+      const lineWidth = Math.max(2, Math.round(3 * scale));
+      const fontSize = Math.max(13, Math.round(16 * scale));
+      const pad = Math.round(4 * scale);
+
+      ctx.font = `600 ${fontSize}px system-ui, sans-serif`;
+      ctx.textBaseline = 'top';
+
+      for (const { label, score, box } of filtered) {
+        const { xmin, ymin, xmax, ymax } = box;
+        const color = colorForLabel(label);
+        const text = `${label} ${Math.round(score * 100)}%`;
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.strokeRect(xmin, ymin, xmax - xmin, ymax - ymin);
+
+        const textWidth = ctx.measureText(text).width;
+        const badgeH = fontSize + pad * 2;
+        const badgeY = ymin - badgeH >= 0 ? ymin - badgeH : ymin;
+
+        ctx.fillStyle = color;
+        ctx.fillRect(xmin, badgeY, textWidth + pad * 2, badgeH);
+
+        ctx.fillStyle = '#000';
+        ctx.fillText(text, xmin + pad, badgeY + pad);
+      }
+
+      const counts = filtered.reduce((acc, { label }) => {
+        acc[label] = (acc[label] || 0) + 1;
+        return acc;
+      }, {});
+      const list = Object.entries(counts).map(([k, v]) => `${v}× ${k}`).join(', ');
+      summaryEl.textContent = filtered.length
+        ? `Detected (${filtered.length}): ${list}`
+        : (lastDetections.length ? 'No objects above the current confidence threshold.' : '');
+    }
+
+    async function handleFile(file) {
+      if (!file) return;
+
+      // Preview immediately even if model is still downloading
+      const previewUrl = URL.createObjectURL(file);
+      try {
+        const img = new Image();
+        img.src = previewUrl;
+        await img.decode();
+        currentImage = img;
+        lastDetections = [];
+        renderCanvas();
+      } finally {
+        URL.revokeObjectURL(previewUrl);
+      }
+
+      if (!detector) {
+        pendingFile = file;
+        summaryEl.textContent = 'Photo loaded — detection will start automatically once the model is ready.';
+        return;
+      }
+
+      await analyzeImage(file);
+    }
+
+    async function analyzeImage(file) {
+      const imageUrl = URL.createObjectURL(file);
+      statusEl.textContent = 'Detecting objects…';
+      summaryEl.textContent = '';
+
+      try {
+        const start = performance.now();
+        lastDetections = await detector(imageUrl, { threshold: 0.1 });
+        const elapsed = Math.round(performance.now() - start);
+        statusEl.textContent = `Done in ${elapsed} ms (${device.toUpperCase()})`;
+        renderCanvas();
+      } catch (err) {
+        statusEl.textContent = `Inference error: ${err.message}`;
+      } finally {
+        URL.revokeObjectURL(imageUrl);
+      }
+    }
+
+    uploadBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => {
+      handleFile(e.target.files[0]);
+      e.target.value = ''; // Allow re-selecting the same file
+    });
+
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      handleFile(e.dataTransfer.files[0]);
+    });
+
+    thresholdInput.addEventListener('input', () => {
+      thresholdVal.textContent = `${Math.round(thresholdInput.value * 100)}%`;
+      renderCanvas();
+    });
+
+    initModel();
+  </script>
+</body>
+</html>

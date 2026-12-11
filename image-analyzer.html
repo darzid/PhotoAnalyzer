@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Browser Image Analyzer (Transformers.js)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 600px; margin: 2rem auto; padding: 0 1rem; background: #111; color: #eee; }
+    .drop-zone { border: 2px dashed #444; border-radius: 10px; padding: 2rem; text-align: center; cursor: pointer; margin-bottom: 1rem; }
+    .drop-zone:hover { border-color: #3b82f6; }
+    #preview { max-width: 100%; max-height: 320px; border-radius: 8px; display: none; margin: 1rem auto; }
+    #status { font-size: 0.9rem; color: #9ca3af; margin-bottom: 1rem; }
+    .result-row { display: flex; align-items: center; gap: 0.75rem; margin: 0.5rem 0; font-size: 0.95rem; }
+    .label { width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bar-bg { flex: 1; background: #262626; height: 10px; border-radius: 5px; overflow: hidden; }
+    .bar-fill { height: 100%; background: #3b82f6; }
+    .score { width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <h2>In-Browser Image Analyzer</h2>
+  <div id="status">Loading AI model… (cached locally after first run)</div>
+	<br><br>
+	
+  <label class="drop-zone" id="dropZone" style="display: hidden">
+    Click or drop an image here
+    <input type="file" id="fileInput" accept="image/*" hidden disabled />
+  </label>
+  <br><br>
+
+  <img id="preview" alt="Uploaded preview" />
+  <div id="results"></div>
+
+  <script type="module">
+    import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
+
+		const imageProcessingModels = {
+			//"image-classification": "onnx-community/mobilenetv4_conv_small.e2400_r224_in1k",
+			"object-detection": "onnx-community/YOLOv10"
+		}
+		
+		
+    // Cache WASM runtime files for offline use after initial load
+    env.useWasmCache = true;
+
+    const statusEl = document.getElementById('status');
+    const fileInput = document.getElementById('fileInput');
+    const dropZone = document.getElementById('dropZone');
+    const preview = document.getElementById('preview');
+    const resultsEl = document.getElementById('results');
+
+    const device = navigator.gpu ? 'webgpu' : 'wasm';
+    
+    let modelClassifiers = {};
+    
+    async function initModels() {
+    	try {
+	    	Object.keys(imageProcessingModels).forEach(async (modelType) => {
+	    		let modelNamespace = imageProcessingModels[modelType];
+	    		modelClassifiers[modelNamespace] = await initModel(modelType, modelNamespace);
+	    	});
+    	  statusEl.textContent = `Ready (running on ${device.toUpperCase()})`;
+        fileInput.disabled = false;
+        dropZone.style.display = "block"
+      } catch (err) {
+        statusEl.textContent = `Error loading model on device ${device}: ${err.message}`;
+      }
+    }
+    
+    async function initModel(modelType, modelNamespace) {
+    	console.log("init model")
+      let modelClassifier = await pipeline(
+      	modelType, 
+      	modelNamespace,
+          {
+            device,
+            progress_callback: (e) => {
+              if (e.status === 'progress_total') {
+                statusEl.textContent = `Downloading model: ${Math.round(e.progress)}%`;
+              }
+            }
+          }
+        );
+			return modelClassifier;
+    }
+
+    async function analyzeImage(file) {
+      if (Object.keys(modelClassifiers).length == 0) {
+      	console.warn("No models")
+      	return;
+      }
+			if (!file) {
+				console.warn("No file")
+      	return;
+			}
+			console.log("analyse image")
+      const imageUrl = URL.createObjectURL(file);
+      preview.src = imageUrl;
+      preview.style.display = 'block';
+      
+      resultsEl.innerHTML = '';
+      
+      Object.keys(modelClassifiers).forEach(async (modelNamespace) => {
+	      statusEl.textContent = 'Analyzing image with model ' + modelNamespace;
+	      
+	      const start = performance.now();
+	      let classifier = modelClassifiers[modelNamespace];
+	      
+	      const output = await classifier(imageUrl, { top_k: 5 });
+	      const elapsed = Math.round(performance.now() - start);
+	
+	      URL.revokeObjectURL(imageUrl);
+	      statusEl.textContent = modelNamespace + `: Done in ${elapsed} ms (${device.toUpperCase()})`;
+	
+	      resultsEl.innerHTML += output.map(({ label, score }) => {
+	        const pct = (score * 100).toFixed(1);
+	        return `
+	          <div class="result-row">
+	            <span class="label" title="${label}">${label}</span>
+	            <div class="bar-bg"><div class="bar-fill" style="width:${pct}%"></div></div>
+	            <span class="score">${pct}%</span>
+	          </div>`;
+	      }).join('');
+	    });
+    }
+
+    fileInput.addEventListener('change', (e) => analyzeImage(e.target.files[0]));
+    dropZone.addEventListener('dragover', (e) => e.preventDefault());
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      if (!fileInput.disabled && e.dataTransfer.files[0]) {
+        analyzeImage(e.dataTransfer.files[0]);
+      }
+    });
+
+    initModels();
+  </script>
+</body>
+</html>
